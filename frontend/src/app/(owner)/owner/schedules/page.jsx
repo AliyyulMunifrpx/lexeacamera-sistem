@@ -26,6 +26,7 @@ import {
   DialogHeader,
   ErrorText,
   FOCUS_RING,
+  FORM_PATH,
   FormError,
   ITEMS_PATH,
   MONTH_RE,
@@ -42,6 +43,7 @@ import {
   labelClass,
 } from "../../../../components/owner/schedule-shared.jsx";
 import notify from "../../../../lib/notify.js";
+import { MdOutlineFormatAlignLeft } from "react-icons/md";
 
 /* ------------------------------ Create dialog ----------------------------- */
 
@@ -437,6 +439,7 @@ export default function SchedulesPage() {
             <FiSliders size={16} aria-hidden="true" />
             Item jadwal
           </Link>
+
           <Link href="/owner/special-dates" className={BTN_OUTLINE}>
             <FiCalendar size={16} aria-hidden="true" />
             Hari spesial
@@ -458,6 +461,10 @@ export default function SchedulesPage() {
             />
             Perbarui
           </button>
+          <Link href={FORM_PATH} className={BTN_OUTLINE}>
+            <MdOutlineFormatAlignLeft size={16} aria-hidden="true" />
+            Form Request
+          </Link>
           <button
             type="button"
             onClick={() => setShowCreate(true)}

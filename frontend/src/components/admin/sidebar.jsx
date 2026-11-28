@@ -82,12 +82,7 @@ const navigation = [
     icon: GrSchedule,
     group: "Tim",
   },
-  {
-    label: "Form Jadwal",
-    href: "/admin/schedule-request-forms",
-    icon: MdFormatListBulleted,
-    group: "Tim",
-  },
+
   {
     label: "Kasir",
     href: "/admin/daily-reports",
