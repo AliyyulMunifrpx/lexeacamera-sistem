@@ -34,6 +34,8 @@ const MARGIN = 8; // mm
 const NO_WIDTH = 7;
 const NAME_WIDTH = 34;
 const SUMMARY_WIDTH = 8;
+const LOGO_BOX = 12; // mm, kotak logo di header
+const LOGO_MAX_SIDE = 400; // px, ukuran maksimal logo sebelum dimasukkan ke PDF
 
 const SHORT_MONTHS = [
   "Jan",
@@ -71,9 +73,52 @@ function timestamp() {
   })} WIB`;
 }
 
+/* Memuat gambar (URL atau data URL) lalu mengubahnya ke PNG lewat canvas.
+   Mengembalikan null kalau gagal, jadi PDF tetap jadi tanpa logo. */
+async function loadPdfImage(src) {
+  if (!src) return null;
+
+  let objectUrl = null;
+
+  try {
+    let url = src;
+
+    if (!src.startsWith("data:")) {
+      const response = await fetch(src);
+      if (!response.ok) return null;
+
+      objectUrl = URL.createObjectURL(await response.blob());
+      url = objectUrl;
+    }
+
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+
+    const ratio = Math.min(
+      1,
+      LOGO_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    return { data: canvas.toDataURL("image/png"), format: "PNG" };
+  } catch {
+    return null;
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 /* --------------------------------- Export --------------------------------- */
 
-async function exportSchedulePdf(schedule, cells) {
+async function exportSchedulePdf(schedule, cells, logoUrl = "") {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -97,20 +142,49 @@ async function exportSchedulePdf(schedule, cells) {
 
   /* ------------------------------ Judul ---------------------------------- */
 
+  const logo = await loadPdfImage(logoUrl);
+  const textX = MARGIN + 4 + (logo ? LOGO_BOX + 3 : 0);
+  const textWidth = width - (textX - MARGIN) - 4;
+
   doc.setFillColor(COLORS.dark);
   doc.rect(MARGIN, MARGIN, width, 16, "F");
   doc.setFillColor(COLORS.accent);
   doc.rect(MARGIN, MARGIN + 16, width, 1, "F");
+
+  // Kotak logo putih, sama seperti di invoice
+  if (logo) {
+    const boxX = MARGIN + 3;
+    const boxY = MARGIN + 2;
+
+    doc.setFillColor(COLORS.white);
+    doc.roundedRect(boxX, boxY, LOGO_BOX, LOGO_BOX, 2, 2, "F");
+
+    const pad = 1.2;
+    const boxInner = LOGO_BOX - pad * 2;
+    const props = doc.getImageProperties(logo.data);
+    const ratio = Math.min(boxInner / props.width, boxInner / props.height);
+    const w = props.width * ratio;
+    const h = props.height * ratio;
+
+    doc.addImage(
+      logo.data,
+      logo.format,
+      boxX + (LOGO_BOX - w) / 2,
+      boxY + (LOGO_BOX - h) / 2,
+      w,
+      h,
+    );
+  }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(COLORS.white);
   doc.text(
     String(schedule.title ?? "JADWAL").toUpperCase(),
-    MARGIN + 4,
+    textX,
     MARGIN + 7,
     {
-      maxWidth: width - 8,
+      maxWidth: textWidth,
     },
   );
 
@@ -119,7 +193,7 @@ async function exportSchedulePdf(schedule, cells) {
   doc.setTextColor(COLORS.onDark);
   doc.text(
     `${formatMonth(schedule.month)}  ·  Diekspor ${timestamp()}`,
-    MARGIN + 4,
+    textX,
     MARGIN + 12.5,
   );
 
@@ -342,11 +416,13 @@ async function exportSchedulePdf(schedule, cells) {
  * schedule: detail jadwal dari GET /owner/schedules/:id
  * getCells: () => peta { "employeeId|YYYY-MM-DD": itemId } sesuai isi layar
  * beforeExport: dipanggil dulu, misalnya untuk mengirim perubahan yang tertunda
+ * logoUrl: URL atau data URL logo toko (sama dengan yang dipakai invoice)
  */
 export default function ExportScheduleButton({
   schedule,
   getCells,
   beforeExport,
+  logoUrl = "",
   disabled = false,
 }) {
   const [exporting, setExporting] = useState(false);
@@ -357,7 +433,7 @@ export default function ExportScheduleButton({
 
     try {
       await beforeExport?.();
-      await exportSchedulePdf(schedule, getCells());
+      await exportSchedulePdf(schedule, getCells(), logoUrl);
       notify.success("File jadwal berhasil diunduh.");
     } catch (error) {
       notify.error(describeError(error) || "Gagal membuat file PDF.");
