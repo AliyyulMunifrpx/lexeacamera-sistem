@@ -57,6 +57,7 @@ import {
 import notify from "../../../../../lib/notify.js";
 import ExportScheduleButton from "../../../../../components/owner/export-schedule-button.jsx";
 import { useGetPublicStore } from "../../../../features/public/hooks.js";
+import { useGetStore } from "../../../../features/store/hooks.js";
 
 const ERASE = "__erase__";
 const FLUSH_DELAY = 500;
@@ -567,7 +568,7 @@ function EmployeesSection({ scheduleId, rows, onRemoved }) {
 export default function ScheduleEditorPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { data: store } = useGetPublicStore();
+  const { data: store } = useGetStore();
 
   const query = useGetSchedule(id);
   const data = query.data;
@@ -947,6 +948,7 @@ export default function ScheduleEditorPage() {
             </Link>
             <ExportScheduleButton
               schedule={data}
+              store={store}
               logoUrl={store?.logo_url}
               getCells={() => cellsRef.current}
               beforeExport={() => flushRef.current()}
