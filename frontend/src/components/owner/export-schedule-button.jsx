@@ -57,6 +57,23 @@ const SHORT_MONTHS = [
 const toColor = (hex, fallback) =>
   /^#[0-9A-Fa-f]{6}$/.test(hex ?? "") ? hex : fallback;
 
+/* Campur warna dengan putih; amount 0..1 = porsi warna asli. */
+function tintColor(hex, amount) {
+  const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `#${channels
+    .map((v) => Math.round(255 - (255 - v) * amount))
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/* Teks hitam atau putih, tergantung terang gelapnya latar. */
+function contrastColor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 160 ? "#000000" : "#FFFFFF";
+}
+
+const specialColor = (special) => toColor(special?.color, "#E53935");
+
 function formatShortDate(value) {
   const [, month, day] = value.split("-").map(Number);
   return `${day} ${SHORT_MONTHS[month - 1]}`;
@@ -318,9 +335,15 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
     (width - NO_WIDTH - NAME_WIDTH - summaryColumns.length * SUMMARY_WIDTH) /
     Math.max(dates.length, 1);
 
-  const headStyle = (sunday) => ({
-    fillColor: sunday ? COLORS.sunday : COLORS.dark,
-  });
+  // Hari spesial mengalahkan warna Minggu di header
+  const headStyle = (day) => {
+    const special = day.special_dates?.[0];
+    if (!special) {
+      return { fillColor: day.is_sunday ? COLORS.sunday : COLORS.dark };
+    }
+    const color = specialColor(special);
+    return { fillColor: color, textColor: contrastColor(color) };
+  };
 
   const head = [
     [
@@ -328,17 +351,13 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
       { content: "Nama", rowSpan: 2, styles: { halign: "left" } },
       ...dates.map((day) => ({
         content: WEEKDAYS[day.weekday],
-        styles: {
-          ...headStyle(day.is_sunday),
-          fontStyle: "normal",
-          fontSize: 5,
-        },
+        styles: { ...headStyle(day), fontStyle: "normal", fontSize: 5 },
       })),
       ...summaryColumns.map((code) => ({ content: code, rowSpan: 2 })),
     ],
     dates.map((day) => ({
       content: String(day.day),
-      styles: { ...headStyle(day.is_sunday), valign: "top", minCellHeight: 6 },
+      styles: { ...headStyle(day), valign: "top", minCellHeight: 6 },
       specialDates: day.special_dates ?? [],
     })),
   ];
@@ -350,10 +369,12 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
       const item = itemById[cells[`${row.employee.id}|${day.date}`]];
 
       if (!item) {
-        return {
-          content: "",
-          styles: day.is_sunday ? { fillColor: COLORS.sundayTint } : {},
-        };
+        const special = day.special_dates?.[0];
+        let styles = day.is_sunday ? { fillColor: COLORS.sundayTint } : {};
+        if (special) {
+          styles = { fillColor: tintColor(specialColor(special), 0.18) };
+        }
+        return { content: "", styles };
       }
 
       if (item.code in counts) counts[item.code] += 1;
@@ -395,6 +416,9 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
     columnStyles[2 + dates.length + index] = { cellWidth: SUMMARY_WIDTH };
   });
 
+  // Posisi kolom hari spesial di halaman yang sedang digambar
+  const frames = new Map();
+
   autoTable(doc, {
     startY: top,
     head,
@@ -419,8 +443,23 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
       minCellHeight: 4,
     },
     columnStyles,
-    // Nama + ID karyawan, dan titik hari besar di header tanggal.
-    didDrawCell: ({ section, cell }) => {
+    // Nama + ID karyawan, dan penanda hari spesial.
+    didDrawCell: ({ section, column, cell }) => {
+      const special = dates[column.index - 2]?.special_dates?.[0];
+
+      if (special) {
+        const frame = frames.get(column.index) ?? {
+          x: cell.x,
+          w: cell.width,
+          top: cell.y,
+          bottom: cell.y,
+          color: specialColor(special),
+        };
+        frame.top = Math.min(frame.top, cell.y);
+        frame.bottom = Math.max(frame.bottom, cell.y + cell.height);
+        frames.set(column.index, frame);
+      }
+
       const employee = cell.raw?.employee;
 
       if (section === "body" && employee) {
@@ -448,17 +487,30 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
         return;
       }
 
+      // Lebih dari satu hari spesial di tanggal yang sama: garis warna tambahan
       const marks = cell.raw?.specialDates;
-      if (section !== "head" || !marks?.length) return;
+      if (section !== "head" || !marks || marks.length < 2) return;
 
-      const start = cell.x + cell.width / 2 - ((marks.length - 1) * 1.5) / 2;
-      doc.setDrawColor(COLORS.white);
-      doc.setLineWidth(0.2);
-
-      marks.forEach((special, index) => {
-        doc.setFillColor(toColor(special.color, "#E53935"));
-        doc.circle(start + index * 1.5, cell.y + cell.height - 1.3, 0.7, "FD");
+      const stripe = cell.width / marks.length;
+      marks.forEach((mark, index) => {
+        doc.setFillColor(specialColor(mark));
+        doc.rect(
+          cell.x + index * stripe,
+          cell.y + cell.height - 1.4,
+          stripe,
+          1.4,
+          "F",
+        );
       });
+    },
+    // Bingkai digambar setelah semua sel, supaya tidak tertimpa sel sebelahnya
+    didDrawPage: () => {
+      frames.forEach(({ x, w, top: y1, bottom, color }) => {
+        doc.setDrawColor(color);
+        doc.setLineWidth(0.7);
+        doc.rect(x, y1, w, bottom - y1, "S");
+      });
+      frames.clear();
     },
   });
 
@@ -472,30 +524,62 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
     headStyles: { fontStyle: "bold", fontSize: 8 },
   };
 
+  let legendY = doc.lastAutoTable.finalY + 4;
+
+  // Label tanggal berwarna sama dengan kolomnya di tabel
   if (specialDates.length > 0) {
-    autoTable(doc, {
-      ...legendOptions,
-      startY: doc.lastAutoTable.finalY + 4,
-      head: [[{ content: "Hari spesial", colSpan: 2 }]],
-      body: specialDates.map((special) => [
-        formatShortDate(special.date),
-        { content: special.name, special },
-      ]),
-      columnStyles: {
-        0: { cellWidth: 18, cellPadding: { left: 5, top: 1, bottom: 1 } },
-      },
-      didDrawCell: ({ section, column, row, cell }) => {
-        if (section !== "body" || column.index !== 0) return;
-        doc.setFillColor(toColor(row.raw[1].special.color, "#E53935"));
-        doc.circle(cell.x + 2, cell.y + cell.height / 2, 1, "F");
-      },
+    const columns = 4;
+    const columnWidth = width / columns;
+
+    // Judul tidak ditinggal sendirian di bawah halaman
+    if (legendY + 13 > pageHeight - 12) {
+      doc.addPage();
+      legendY = MARGIN;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(COLORS.dark);
+    doc.text("Hari spesial", MARGIN + 1, legendY + 3);
+    legendY += 5;
+
+    specialDates.forEach((special, index) => {
+      const column = index % columns;
+      if (column === 0 && index > 0) legendY += 6;
+      if (column === 0 && legendY + 5 > pageHeight - 12) {
+        doc.addPage();
+        legendY = MARGIN;
+      }
+
+      const x = MARGIN + column * columnWidth;
+      const color = specialColor(special);
+
+      doc.setFillColor(color);
+      doc.roundedRect(x, legendY, 14, 4.6, 1, 1, "F");
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      doc.setTextColor(contrastColor(color));
+      doc.text(formatShortDate(special.date), x + 7, legendY + 3.2, {
+        align: "center",
+      });
+
+      doc.setFontSize(7);
+      doc.setTextColor(COLORS.black);
+      doc.text(
+        fitText(doc, special.name, columnWidth - 18),
+        x + 16,
+        legendY + 3.2,
+      );
     });
+
+    legendY += 9;
   }
 
   if (items.length > 0) {
     autoTable(doc, {
       ...legendOptions,
-      startY: doc.lastAutoTable.finalY + 4,
+      startY: legendY,
       head: [[{ content: "Keterangan", colSpan: 2 }]],
       body: items.map((item) => [
         {
