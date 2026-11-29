@@ -34,7 +34,7 @@ const MARGIN = 8; // mm
 const NO_WIDTH = 7;
 const NAME_WIDTH = 34;
 const SUMMARY_WIDTH = 8;
-const LOGO_BOX = 12; // mm, kotak logo di header
+const LOGO_BOX = 16; // mm, kotak logo di header (sama dengan invoice)
 const LOGO_MAX_SIDE = 400; // px, ukuran maksimal logo sebelum dimasukkan ke PDF
 
 const SHORT_MONTHS = [
@@ -116,9 +116,148 @@ async function loadPdfImage(src) {
   }
 }
 
+const hasValue = (value) =>
+  value !== null && value !== undefined && String(value).trim() !== "";
+
+/* Gradient horizontal dari warna tua ke aksen, sama seperti di invoice. */
+function gradientRect(doc, x, y, w, h) {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const from = rgb(COLORS.dark);
+  const to = rgb(COLORS.accent);
+  const steps = Math.max(2, Math.ceil(w / 0.8));
+  const stepW = w / steps;
+
+  for (let i = 0; i < steps; i += 1) {
+    const t = i / (steps - 1);
+    doc.setFillColor(
+      ...from.map((value, c) => Math.round(value + (to[c] - value) * t)),
+    );
+    doc.rect(x + i * stepW, y, stepW + 0.25, h, "F");
+  }
+}
+
+/* Potong teks dengan "..." supaya muat di lebar tertentu (font sudah diset). */
+function fitText(doc, text, maxWidth) {
+  let result = String(text);
+  if (doc.getTextWidth(result) <= maxWidth) return result;
+
+  while (result && doc.getTextWidth(`${result}...`) > maxWidth) {
+    result = result.slice(0, -1);
+  }
+  return `${result.trimEnd()}...`;
+}
+
+/* Header band seperti invoice. Mengembalikan posisi y bagian bawahnya. */
+function drawHeader(doc, { schedule, store, logo }) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const right = pageWidth - MARGIN;
+  const logoY = 9;
+  const storeX = MARGIN + LOGO_BOX + 5;
+  const storeWidth = 150;
+
+  const write = (text, x, y, size, color, options, bold = false) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(size);
+    doc.setTextColor(color);
+    doc.text(text, x, y, options);
+  };
+  const wrap = (text, size, bold) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(size);
+    return doc.splitTextToSize(String(text), storeWidth);
+  };
+
+  /* Sesuaikan nama field di sini kalau data toko kamu berbeda. */
+  const storeName = store?.store_name || store?.name || "-";
+  const address = store?.store_address || store?.address;
+  const whatsapp = store?.whatsapp_store || store?.whatsapp;
+  const instagram = store?.instagram_store || store?.instagram;
+
+  const nameLines = wrap(storeName.toUpperCase(), 12, true);
+  const addressLines = hasValue(address) ? wrap(address, 7, false) : [];
+  const contacts = [
+    hasValue(whatsapp) && `WA ${whatsapp}`,
+    hasValue(instagram) && instagram,
+  ].filter(Boolean);
+
+  const nameY = 15;
+  const addressY = nameY + (nameLines.length - 1) * 5 + 4.4;
+  const contactY = addressLines.length
+    ? addressY + (addressLines.length - 1) * 3.3 + 3.4
+    : addressY;
+  const bandH = Math.max(36, (contacts.length ? contactY : addressY) + 6);
+
+  doc.setFillColor(COLORS.dark);
+  doc.rect(0, 0, pageWidth, bandH, "F");
+  gradientRect(doc, 0, bandH, pageWidth, 1.6);
+
+  // Kotak logo putih, huruf depan toko kalau logo tidak ada
+  doc.setFillColor(COLORS.white);
+  doc.roundedRect(MARGIN, logoY, LOGO_BOX, LOGO_BOX, 2.5, 2.5, "F");
+
+  if (logo) {
+    const inner = LOGO_BOX - 3;
+    const props = doc.getImageProperties(logo.data);
+    const ratio = Math.min(inner / props.width, inner / props.height);
+    const w = props.width * ratio;
+    const h = props.height * ratio;
+
+    doc.addImage(
+      logo.data,
+      logo.format,
+      MARGIN + (LOGO_BOX - w) / 2,
+      logoY + (LOGO_BOX - h) / 2,
+      w,
+      h,
+    );
+  } else {
+    write(
+      storeName.charAt(0).toUpperCase(),
+      MARGIN + LOGO_BOX / 2,
+      logoY + 11,
+      16,
+      COLORS.dark,
+      { align: "center" },
+      true,
+    );
+  }
+
+  write(nameLines, storeX, nameY, 12, COLORS.white, {}, true);
+  if (addressLines.length) {
+    write(addressLines, storeX, addressY, 7, COLORS.onDark);
+  }
+  if (contacts.length) {
+    write(contacts.join("   |   "), storeX, contactY, 7, COLORS.onDark);
+  }
+
+  // Kanan: judul besar, bulan, dan status
+  const alignRight = { align: "right" };
+  write("JADWAL", right, 19, 24, COLORS.white, alignRight, true);
+  write(formatMonth(schedule.month), right, 25, 8, COLORS.onDark, alignRight);
+
+  const status = schedule.status === "PUBLISHED" ? "DIPUBLIKASIKAN" : "DRAF";
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  const pillWidth = doc.getTextWidth(status) + 8;
+
+  doc.setFillColor(COLORS.white);
+  doc.roundedRect(right - pillWidth, 28, pillWidth, 5.4, 2.7, 2.7, "F");
+  write(
+    status,
+    right - pillWidth / 2,
+    31.8,
+    7,
+    COLORS.dark,
+    { align: "center" },
+    true,
+  );
+
+  return bandH + 1.6;
+}
+
 /* --------------------------------- Export --------------------------------- */
 
-async function exportSchedulePdf(schedule, cells, logoUrl = "") {
+async function exportSchedulePdf(schedule, cells, logoUrl = "", store = null) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -140,67 +279,33 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "") {
   const pageHeight = doc.internal.pageSize.getHeight();
   const width = pageWidth - MARGIN * 2;
 
-  /* ------------------------------ Judul ---------------------------------- */
+  /* ------------------------------ Header --------------------------------- */
 
   const logo = await loadPdfImage(logoUrl);
-  const textX = MARGIN + 4 + (logo ? LOGO_BOX + 3 : 0);
-  const textWidth = width - (textX - MARGIN) - 4;
+  const headerBottom = drawHeader(doc, { schedule, store, logo });
 
-  doc.setFillColor(COLORS.dark);
-  doc.rect(MARGIN, MARGIN, width, 16, "F");
-  doc.setFillColor(COLORS.accent);
-  doc.rect(MARGIN, MARGIN + 16, width, 1, "F");
-
-  // Kotak logo putih, sama seperti di invoice
-  if (logo) {
-    const boxX = MARGIN + 3;
-    const boxY = MARGIN + 2;
-
-    doc.setFillColor(COLORS.white);
-    doc.roundedRect(boxX, boxY, LOGO_BOX, LOGO_BOX, 2, 2, "F");
-
-    const pad = 1.2;
-    const boxInner = LOGO_BOX - pad * 2;
-    const props = doc.getImageProperties(logo.data);
-    const ratio = Math.min(boxInner / props.width, boxInner / props.height);
-    const w = props.width * ratio;
-    const h = props.height * ratio;
-
-    doc.addImage(
-      logo.data,
-      logo.format,
-      boxX + (LOGO_BOX - w) / 2,
-      boxY + (LOGO_BOX - h) / 2,
-      w,
-      h,
-    );
-  }
-
+  // Judul jadwal dan waktu ekspor di bawah band
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
-  doc.setTextColor(COLORS.white);
+  doc.setFontSize(10);
+  doc.setTextColor(COLORS.dark);
   doc.text(
-    String(schedule.title ?? "JADWAL").toUpperCase(),
-    textX,
-    MARGIN + 7,
-    {
-      maxWidth: textWidth,
-    },
+    fitText(doc, String(schedule.title ?? "Jadwal"), width - 80),
+    MARGIN,
+    headerBottom + 7,
   );
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(COLORS.onDark);
-  doc.text(
-    `${formatMonth(schedule.month)}  ·  Diekspor ${timestamp()}`,
-    textX,
-    MARGIN + 12.5,
-  );
+  doc.setFontSize(7);
+  doc.setTextColor(COLORS.muted);
+  doc.text(`Diekspor ${timestamp()}`, pageWidth - MARGIN, headerBottom + 7, {
+    align: "right",
+  });
 
-  let top = MARGIN + 20;
+  let top = headerBottom + 10;
 
   if (schedule.notes) {
     doc.setFont("helvetica", "italic");
+    doc.setFontSize(8);
     doc.setTextColor(COLORS.muted);
     const lines = doc.splitTextToSize(`Catatan: ${schedule.notes}`, width);
     doc.text(lines, MARGIN, top + 2);
@@ -265,11 +370,11 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "") {
 
     return [
       index + 1,
+      // Digambar manual di didDrawCell supaya ID bisa lebih tipis dari nama
       {
-        content: [row.employee?.name ?? "-", row.employee?.display_id]
-          .filter(Boolean)
-          .join("\n"),
-        styles: { halign: "left", fontStyle: "bold", overflow: "ellipsize" },
+        content: "",
+        employee: row.employee,
+        styles: { minCellHeight: 7.5 },
       },
       ...dayCells,
       ...summaryColumns.map((code) => ({
@@ -314,8 +419,35 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "") {
       minCellHeight: 4,
     },
     columnStyles,
-    // Titik hari besar di header tanggal.
+    // Nama + ID karyawan, dan titik hari besar di header tanggal.
     didDrawCell: ({ section, cell }) => {
+      const employee = cell.raw?.employee;
+
+      if (section === "body" && employee) {
+        const x = cell.x + 1.2;
+        const maxWidth = cell.width - 2.4;
+        const middle = cell.y + cell.height / 2;
+        const code = employee.display_id;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.5);
+        doc.setTextColor(COLORS.black);
+        doc.text(
+          fitText(doc, employee.name ?? "-", maxWidth),
+          x,
+          code ? middle - 0.5 : middle + 0.8,
+        );
+
+        // Tipis dan abu-abu, seperti SKU di invoice
+        if (code) {
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(5.5);
+          doc.setTextColor(COLORS.muted);
+          doc.text(fitText(doc, code, maxWidth), x, middle + 2.2);
+        }
+        return;
+      }
+
       const marks = cell.raw?.specialDates;
       if (section !== "head" || !marks?.length) return;
 
@@ -419,12 +551,14 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "") {
  * getCells: () => peta { "employeeId|YYYY-MM-DD": itemId } sesuai isi layar
  * beforeExport: dipanggil dulu, misalnya untuk mengirim perubahan yang tertunda
  * logoUrl: URL atau data URL logo toko (sama dengan yang dipakai invoice)
+ * store: data toko untuk header (nama, alamat, WhatsApp, Instagram)
  */
 export default function ExportScheduleButton({
   schedule,
   getCells,
   beforeExport,
   logoUrl = "",
+  store = null,
   disabled = false,
 }) {
   const [exporting, setExporting] = useState(false);
@@ -435,7 +569,7 @@ export default function ExportScheduleButton({
 
     try {
       await beforeExport?.();
-      await exportSchedulePdf(schedule, getCells(), logoUrl);
+      await exportSchedulePdf(schedule, getCells(), logoUrl, store);
       notify.success("File jadwal berhasil diunduh.");
     } catch (error) {
       notify.error(describeError(error) || "Gagal membuat file PDF.");
