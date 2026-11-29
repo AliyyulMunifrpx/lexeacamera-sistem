@@ -18,8 +18,8 @@ import notify from "../../lib/notify.js";
 
 /* Palet sama dengan export laporan harian: marun tua dan marun. */
 const COLORS = {
-  dark: "#3A0718",
-  accent: "#6C1B30",
+  dark: "#7f1236",
+  accent: "#b13c5b",
   onDark: "#F0DAE1",
   white: "#FFFFFF",
   black: "#000000",
@@ -266,7 +266,9 @@ async function exportSchedulePdf(schedule, cells, logoUrl = "") {
     return [
       index + 1,
       {
-        content: row.employee?.name ?? "-",
+        content: [row.employee?.name ?? "-", row.employee?.display_id]
+          .filter(Boolean)
+          .join("\n"),
         styles: { halign: "left", fontStyle: "bold", overflow: "ellipsize" },
       },
       ...dayCells,

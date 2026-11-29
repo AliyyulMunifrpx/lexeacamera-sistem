@@ -19,7 +19,7 @@ import { normalizeApiError } from "../../lib/api/errors.js";
 
 export const SCHEDULES_PATH = "/owner/schedules";
 export const ITEMS_PATH = "/owner/schedule-items";
-
+export const FORM_PATH = "/owner/schedule-request-forms";
 export const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-second4/40";
 

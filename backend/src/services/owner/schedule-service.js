@@ -3,7 +3,11 @@ import { validate } from "../../validation/validation.js";
 import { ResponseError } from "../../error/response-error.js";
 import { EMPLOYEE_SELECT, MONTH_NAMES } from "./schedule-config.js";
 import { ITEM_SELECT, ITEM_ORDER } from "./schedule-item-service.js";
-import { applyApprovedRequests, getSpecialDatesForMonth, attachSpecialDates } from "./schedule-helper.js";
+import {
+  applyApprovedRequests,
+  getSpecialDatesForMonth,
+  attachSpecialDates,
+} from "./schedule-helper.js";
 import {
   idValidation,
   getAllScheduleValidation,
@@ -47,7 +51,10 @@ const monthInfo = (month) => {
 };
 
 const findScheduleOrFail = async (id) => {
-  const schedule = await prisma.schedule.findUnique({ where: { id }, select: SCHEDULE_SELECT });
+  const schedule = await prisma.schedule.findUnique({
+    where: { id },
+    select: SCHEDULE_SELECT,
+  });
   if (!schedule) throw new ResponseError(404, "Jadwal tidak ditemukan");
   return schedule;
 };
@@ -61,7 +68,10 @@ const ensureEmployeesExist = async (employeeIds) => {
   if (found.length !== employeeIds.length) {
     const foundIds = new Set(found.map((e) => e.id));
     const missing = employeeIds.filter((id) => !foundIds.has(id));
-    throw new ResponseError(404, `Karyawan tidak ditemukan: ${missing.join(", ")}`);
+    throw new ResponseError(
+      404,
+      `Karyawan tidak ditemukan: ${missing.join(", ")}`,
+    );
   }
 };
 
@@ -80,7 +90,10 @@ const getSchedules = async (request) => {
     orderBy: { month: "desc" },
   });
 
-  const data = schedules.map(({ _count, ...s }) => ({ ...s, employee_count: _count.employees }));
+  const data = schedules.map(({ _count, ...s }) => ({
+    ...s,
+    employee_count: _count.employees,
+  }));
   return { data };
 };
 
@@ -101,19 +114,30 @@ const getScheduleDetail = async (request) => {
         sort_order: true,
         employee: { select: EMPLOYEE_SELECT },
         entries: {
-          select: { date: true, item: { select: { id: true, code: true, show_in_summary: true } } },
+          select: {
+            date: true,
+            item: { select: { id: true, code: true, show_in_summary: true } },
+          },
         },
       },
       orderBy: [{ sort_order: "asc" }, { created_at: "asc" }],
     }),
-    prisma.scheduleItem.findMany({ where: { is_active: true }, select: ITEM_SELECT, orderBy: ITEM_ORDER }),
+    prisma.scheduleItem.findMany({
+      where: { is_active: true },
+      select: ITEM_SELECT,
+      orderBy: ITEM_ORDER,
+    }),
     getSpecialDatesForMonth(schedule.month),
   ]);
 
   // Item nonaktif yang masih terpakai di jadwal ini tetap dikirim supaya sel bisa diwarnai
   const itemMap = new Map(activeItems.map((i) => [i.id, i]));
   const usedInactiveIds = new Set();
-  rows.forEach((r) => r.entries.forEach((e) => !itemMap.has(e.item.id) && usedInactiveIds.add(e.item.id)));
+  rows.forEach((r) =>
+    r.entries.forEach(
+      (e) => !itemMap.has(e.item.id) && usedInactiveIds.add(e.item.id),
+    ),
+  );
   if (usedInactiveIds.size) {
     const inactive = await prisma.scheduleItem.findMany({
       where: { id: { in: [...usedInactiveIds] } },
@@ -160,9 +184,15 @@ const getScheduleDetail = async (request) => {
 const createSchedule = async (request) => {
   const req = validate(createScheduleValidation, request);
 
-  const exists = await prisma.schedule.findUnique({ where: { month: req.month }, select: { id: true } });
+  const exists = await prisma.schedule.findUnique({
+    where: { month: req.month },
+    select: { id: true },
+  });
   if (exists) {
-    throw new ResponseError(409, `Jadwal bulan ${req.month} sudah ada (id: ${exists.id})`);
+    throw new ResponseError(
+      409,
+      `Jadwal bulan ${req.month} sudah ada (id: ${exists.id})`,
+    );
   }
 
   await ensureEmployeesExist(req.employee_ids);
@@ -174,7 +204,10 @@ const createSchedule = async (request) => {
       title: req.title || `SCHEDULE ${MONTH_NAMES[monthNumber - 1]} ${year}`,
       notes: req.notes || null,
       employees: {
-        create: req.employee_ids.map((employee_id, index) => ({ employee_id, sort_order: index })),
+        create: req.employee_ids.map((employee_id, index) => ({
+          employee_id,
+          sort_order: index,
+        })),
       },
     },
     select: { id: true },
@@ -189,7 +222,11 @@ const createSchedule = async (request) => {
 const updateSchedule = async (request) => {
   const { id, ...data } = validate(updateScheduleValidation, request);
   await findScheduleOrFail(id);
-  return prisma.schedule.update({ where: { id }, data, select: SCHEDULE_SELECT });
+  return prisma.schedule.update({
+    where: { id },
+    data,
+    select: SCHEDULE_SELECT,
+  });
 };
 
 const deleteSchedule = async (request) => {
@@ -209,9 +246,13 @@ const upsertEntries = async (request) => {
 
   // 1. Tanggal harus nyata & berada di bulan jadwal
   for (const e of req.entries) {
-    if (!isRealDate(e.date)) throw new ResponseError(400, `Tanggal tidak valid: ${e.date}`);
+    if (!isRealDate(e.date))
+      throw new ResponseError(400, `Tanggal tidak valid: ${e.date}`);
     if (!e.date.startsWith(`${schedule.month}-`)) {
-      throw new ResponseError(400, `Tanggal ${e.date} di luar bulan jadwal (${schedule.month})`);
+      throw new ResponseError(
+        400,
+        `Tanggal ${e.date} di luar bulan jadwal (${schedule.month})`,
+      );
     }
   }
 
@@ -220,14 +261,23 @@ const upsertEntries = async (request) => {
     where: { schedule_id: req.id },
     select: { id: true, employee_id: true },
   });
-  const seByEmployee = new Map(scheduleEmployees.map((se) => [se.employee_id, se.id]));
-  const notInSchedule = [...new Set(req.entries.map((e) => e.employee_id))].filter((eid) => !seByEmployee.has(eid));
+  const seByEmployee = new Map(
+    scheduleEmployees.map((se) => [se.employee_id, se.id]),
+  );
+  const notInSchedule = [
+    ...new Set(req.entries.map((e) => e.employee_id)),
+  ].filter((eid) => !seByEmployee.has(eid));
   if (notInSchedule.length) {
-    throw new ResponseError(404, `Karyawan tidak ada di jadwal ini: ${notInSchedule.join(", ")}`);
+    throw new ResponseError(
+      404,
+      `Karyawan tidak ada di jadwal ini: ${notInSchedule.join(", ")}`,
+    );
   }
 
   // 3. Item harus ada & aktif
-  const itemIds = [...new Set(req.entries.map((e) => e.schedule_item_id).filter(Boolean))];
+  const itemIds = [
+    ...new Set(req.entries.map((e) => e.schedule_item_id).filter(Boolean)),
+  ];
   if (itemIds.length) {
     const items = await prisma.scheduleItem.findMany({
       where: { id: { in: itemIds }, is_active: true },
@@ -236,7 +286,10 @@ const upsertEntries = async (request) => {
     if (items.length !== itemIds.length) {
       const ok = new Set(items.map((i) => i.id));
       const bad = itemIds.filter((i) => !ok.has(i));
-      throw new ResponseError(400, `Item jadwal tidak ditemukan / nonaktif: ${bad.join(", ")}`);
+      throw new ResponseError(
+        400,
+        `Item jadwal tidak ditemukan / nonaktif: ${bad.join(", ")}`,
+      );
     }
   }
 
@@ -248,11 +301,17 @@ const upsertEntries = async (request) => {
     const schedule_employee_id = seByEmployee.get(e.employee_id);
     const date = toDate(e.date);
     if (e.schedule_item_id === null) {
-      return prisma.scheduleEntry.deleteMany({ where: { schedule_employee_id, date } });
+      return prisma.scheduleEntry.deleteMany({
+        where: { schedule_employee_id, date },
+      });
     }
     return prisma.scheduleEntry.upsert({
       where: { schedule_employee_id_date: { schedule_employee_id, date } },
-      create: { schedule_employee_id, date, schedule_item_id: e.schedule_item_id },
+      create: {
+        schedule_employee_id,
+        date,
+        schedule_item_id: e.schedule_item_id,
+      },
       update: { schedule_item_id: e.schedule_item_id },
     });
   });
@@ -272,16 +331,24 @@ const addEmployees = async (request) => {
     select: { employee_id: true, sort_order: true },
   });
   const existingIds = new Set(existing.map((e) => e.employee_id));
-  let nextOrder = existing.reduce((max, e) => Math.max(max, e.sort_order), -1) + 1;
+  let nextOrder =
+    existing.reduce((max, e) => Math.max(max, e.sort_order), -1) + 1;
 
   const toAdd = req.employee_ids.filter((eid) => !existingIds.has(eid));
   if (toAdd.length) {
     await prisma.scheduleEmployee.createMany({
-      data: toAdd.map((employee_id) => ({ schedule_id: req.id, employee_id, sort_order: nextOrder++ })),
+      data: toAdd.map((employee_id) => ({
+        schedule_id: req.id,
+        employee_id,
+        sort_order: nextOrder++,
+      })),
     });
   }
 
-  return { added: toAdd.length, skipped: req.employee_ids.length - toAdd.length };
+  return {
+    added: toAdd.length,
+    skipped: req.employee_ids.length - toAdd.length,
+  };
 };
 
 /** Keluarkan karyawan dari jadwal (isi selnya ikut terhapus). Data karyawan aslinya tidak tersentuh. */
@@ -292,7 +359,8 @@ const removeEmployee = async (request) => {
   const result = await prisma.scheduleEmployee.deleteMany({
     where: { schedule_id: req.id, employee_id: req.employee_id },
   });
-  if (!result.count) throw new ResponseError(404, "Karyawan tidak ada di jadwal ini");
+  if (!result.count)
+    throw new ResponseError(404, "Karyawan tidak ada di jadwal ini");
 
   return { employee_id: req.employee_id };
 };
@@ -308,18 +376,24 @@ const reorderEmployees = async (request) => {
   });
   const existingIds = new Set(existing.map((e) => e.employee_id));
   const sameSet =
-    existingIds.size === req.employee_ids.length && req.employee_ids.every((eid) => existingIds.has(eid));
+    existingIds.size === req.employee_ids.length &&
+    req.employee_ids.every((eid) => existingIds.has(eid));
   if (!sameSet) {
-    throw new ResponseError(400, "employee_ids harus berisi semua karyawan di jadwal ini, tanpa tambahan");
+    throw new ResponseError(
+      400,
+      "employee_ids harus berisi semua karyawan di jadwal ini, tanpa tambahan",
+    );
   }
 
   await prisma.$transaction(
     req.employee_ids.map((employee_id, index) =>
       prisma.scheduleEmployee.update({
-        where: { schedule_id_employee_id: { schedule_id: req.id, employee_id } },
+        where: {
+          schedule_id_employee_id: { schedule_id: req.id, employee_id },
+        },
         data: { sort_order: index },
-      })
-    )
+      }),
+    ),
   );
 
   return { employee_ids: req.employee_ids };
