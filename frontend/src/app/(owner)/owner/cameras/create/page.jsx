@@ -67,6 +67,8 @@ const FIELD_ORDER = [
   "color",
   "shutter_count",
   "images",
+  "online_price",
+  "online_percentage",
 ];
 
 const FOCUS_RING =
@@ -105,6 +107,8 @@ const initialForm = {
   shutter_count: "",
   promo: false,
   best_selling: false,
+  online_price: "",
+  online_percentage: "",
 };
 
 // "1000000" -> "1.000.000"
@@ -119,7 +123,7 @@ function formatMoney(value) {
 
   return `${sign}Rp ${formatThousands(Math.abs(Math.round(number)))}`;
 }
-
+const toPercent = (value) => Number(String(value).replace(",", ".")) || 0;
 /* True kalau yang diseret adalah file dari komputer (bukan tile galeri). */
 function isFileDrag(event) {
   return Array.from(event.dataTransfer?.types ?? []).includes("Files");
@@ -745,7 +749,11 @@ function PriceSummary({ form, primaryFile }) {
   const discountPercent = hasStrike
     ? Math.round(((strike - price) / strike) * 100)
     : 0;
-
+  const finalOnline =
+    form.online_price === ""
+      ? null
+      : Number(form.online_price) +
+        Math.round((price * toPercent(form.online_percentage)) / 100);
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-second/30 bg-primary p-4 shadow-xl shadow-second/5 sm:p-8">
       <h2 className="text-lg font-bold text-second">Ringkasan</h2>
@@ -778,7 +786,9 @@ function PriceSummary({ form, primaryFile }) {
         <SummaryRow label="Harga jual">
           {hasPrice ? formatMoney(price) : "—"}
         </SummaryRow>
-
+        <SummaryRow label="Harga online akhir">
+          {finalOnline === null ? "—" : formatMoney(finalOnline)}
+        </SummaryRow>
         {form.strikethrough_price !== "" && (
           <SummaryRow label="Harga coret">
             {strike > 0 ? (
@@ -917,7 +927,13 @@ export default function CreateCameraPage() {
     setForm((previous) => ({ ...previous, [name]: digits }));
     clearError(name);
   }
+  function updatePercentage(event) {
+    const value = event.target.value.replace(/\./g, ",");
+    if (!/^\d{0,3}(,\d{0,2})?$/.test(value)) return;
 
+    setForm((previous) => ({ ...previous, online_percentage: value }));
+    clearError("online_percentage");
+  }
   function updateSku(event) {
     // Hanya huruf dan angka, otomatis huruf besar, maksimal 4 karakter.
     const value = event.target.value
@@ -1076,7 +1092,9 @@ export default function CreateCameraPage() {
       found.shutter_count =
         "Shutter count wajib diisi. Isi 0 jika produk baru.";
     }
-
+    if (toPercent(form.online_percentage) > 100) {
+      found.online_percentage = "Persentase maksimal 100%.";
+    }
     return found;
   }
 
@@ -1144,7 +1162,15 @@ export default function CreateCameraPage() {
     if (form.strikethrough_price !== "") {
       formData.append("strikethrough_price", String(strikeNumber));
     }
-
+    if (form.online_price !== "") {
+      formData.append("online_price", form.online_price);
+    }
+    if (form.online_percentage !== "") {
+      formData.append(
+        "online_percentage",
+        String(toPercent(form.online_percentage)),
+      );
+    }
     // Urutan upload = urutan galeri. File pertama menjadi gambar utama.
     images.forEach(({ file }) => {
       formData.append("images", file);
@@ -1437,6 +1463,53 @@ export default function CreateCameraPage() {
                     {...fieldProps("strikethrough_price", {
                       hasDescription: true,
                       required: form.promo,
+                    })}
+                  />
+                </PrefixedInput>
+              </FormField>
+              <FormField
+                label="Harga online"
+                htmlFor="online_price"
+                error={errorOf("online_price")}
+              >
+                <PrefixedInput prefix="Rp">
+                  <input
+                    id="online_price"
+                    name="online_price"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={formatThousands(form.online_price)}
+                    onChange={updateDigits}
+                    className={`${inputClass(errorOf("online_price"))} rounded-l-none tabular-nums`}
+                    placeholder="12.500.000"
+                    disabled={isSubmitting}
+                    {...fieldProps("online_price", { required: false })}
+                  />
+                </PrefixedInput>
+              </FormField>
+
+              <FormField
+                label="Persentase online"
+                htmlFor="online_percentage"
+                description="Persen dari harga jual, ditambahkan ke harga online."
+                error={errorOf("online_percentage")}
+              >
+                <PrefixedInput prefix="%">
+                  <input
+                    id="online_percentage"
+                    name="online_percentage"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={form.online_percentage}
+                    onChange={updatePercentage}
+                    className={`${inputClass(errorOf("online_percentage"))} rounded-l-none tabular-nums`}
+                    placeholder="10"
+                    disabled={isSubmitting}
+                    {...fieldProps("online_percentage", {
+                      hasDescription: true,
+                      required: false,
                     })}
                   />
                 </PrefixedInput>
