@@ -754,10 +754,9 @@ function PriceSummary({ form, preview }) {
     ? Math.round(((strike - price) / strike) * 100)
     : 0;
   const finalOnline =
-    form.online_price === ""
+    form.online_percentage === ""
       ? null
-      : Number(form.online_price) +
-        Math.round((price * toPercent(form.online_percentage)) / 100);
+      : price + Math.round((price * toPercent(form.online_percentage)) / 100);
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-second/30 bg-primary p-4 shadow-xl shadow-second/5 sm:p-8">
       <h2 className="text-lg font-bold text-second">Ringkasan</h2>
@@ -897,7 +896,6 @@ export default function EditCameraPage() {
       shutter_count: String(camera.shutter_count ?? ""),
       promo: Boolean(camera.promo),
       best_selling: Boolean(camera.best_selling),
-      online_price: String(camera.online_price ?? ""),
       online_percentage: String(camera.online_percentage ?? "").replace(
         ".",
         ",",
@@ -1403,11 +1401,6 @@ export default function EditCameraPage() {
     ) {
       data.marketplace = marketplaceLinks;
     }
-    const nextOnlinePrice =
-      form.online_price === "" ? null : Number(form.online_price);
-    if (nextOnlinePrice !== (camera.online_price ?? null)) {
-      data.online_price = nextOnlinePrice;
-    }
 
     const nextPercentage =
       form.online_percentage === "" ? null : toPercent(form.online_percentage);
@@ -1826,28 +1819,6 @@ export default function EditCameraPage() {
                       hasDescription: true,
                       required: form.promo,
                     })}
-                  />
-                </PrefixedInput>
-              </FormField>
-              <FormField
-                label="Harga online"
-                htmlFor="online_price"
-                error={errorOf("online_price")}
-              >
-                <PrefixedInput prefix="Rp">
-                  <input
-                    id="online_price"
-                    name="online_price"
-                    type="text"
-                    inputMode="numeric"
-                    ref={setInputRef("online_price")}
-                    autoComplete="off"
-                    value={formatThousands(form.online_price)}
-                    onChange={updateDigits}
-                    className={`${inputClass(errorOf("online_price"))} rounded-l-none tabular-nums`}
-                    placeholder="12.500.000"
-                    disabled={isSaving}
-                    {...fieldProps("online_price", { required: false })}
                   />
                 </PrefixedInput>
               </FormField>

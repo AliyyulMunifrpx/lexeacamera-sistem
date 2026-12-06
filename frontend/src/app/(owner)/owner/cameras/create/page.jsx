@@ -750,10 +750,9 @@ function PriceSummary({ form, primaryFile }) {
     ? Math.round(((strike - price) / strike) * 100)
     : 0;
   const finalOnline =
-    form.online_price === ""
+    form.online_percentage === ""
       ? null
-      : Number(form.online_price) +
-        Math.round((price * toPercent(form.online_percentage)) / 100);
+      : price + Math.round((price * toPercent(form.online_percentage)) / 100);
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-second/30 bg-primary p-4 shadow-xl shadow-second/5 sm:p-8">
       <h2 className="text-lg font-bold text-second">Ringkasan</h2>
@@ -1162,9 +1161,6 @@ export default function CreateCameraPage() {
     if (form.strikethrough_price !== "") {
       formData.append("strikethrough_price", String(strikeNumber));
     }
-    if (form.online_price !== "") {
-      formData.append("online_price", form.online_price);
-    }
     if (form.online_percentage !== "") {
       formData.append(
         "online_percentage",
@@ -1464,27 +1460,6 @@ export default function CreateCameraPage() {
                       hasDescription: true,
                       required: form.promo,
                     })}
-                  />
-                </PrefixedInput>
-              </FormField>
-              <FormField
-                label="Harga online"
-                htmlFor="online_price"
-                error={errorOf("online_price")}
-              >
-                <PrefixedInput prefix="Rp">
-                  <input
-                    id="online_price"
-                    name="online_price"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={formatThousands(form.online_price)}
-                    onChange={updateDigits}
-                    className={`${inputClass(errorOf("online_price"))} rounded-l-none tabular-nums`}
-                    placeholder="12.500.000"
-                    disabled={isSubmitting}
-                    {...fieldProps("online_price", { required: false })}
                   />
                 </PrefixedInput>
               </FormField>

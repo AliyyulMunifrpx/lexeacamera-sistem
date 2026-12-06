@@ -696,14 +696,7 @@ export default function CameraDetailPage() {
                 hint="Harga pokok per unit"
               />
               <FinanceRow label="Harga jual" value={formatPrice(price)} />
-              <FinanceRow
-                label="Harga online (input)"
-                value={
-                  camera.online_price != null
-                    ? formatPrice(camera.online_price)
-                    : "—"
-                }
-              />
+
               <FinanceRow
                 label="Persentase online"
                 value={
