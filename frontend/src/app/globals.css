@@ -2,9 +2,9 @@
 
 /* 1. Definisi Variabel CSS Native */
 :root {
-  --background: #b7b4b4;
+  --background: #c8c4c4;
   --foreground: #171717;
-  --primary: #b7b4b4;
+  --primary: #c8c4c4;
   --second: #000000;
   --second2: #dc2626;
   --second3: #2563eb;
@@ -15,7 +15,7 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
-    --primary: #b7b4b4;
+    --primary: #c8c4c4;
     --second: #000000;
     --second2: #dc2626;
     --second3: #2563eb;
@@ -33,9 +33,10 @@
   --color-second4: var(--second4);
 
   /* Variabel Gradient */
+  
 --grad-main: linear-gradient(
   to top left,
-  #92264A 0%,
+  #2B0715 0%,
   #BC4568 100%
 );
 }
