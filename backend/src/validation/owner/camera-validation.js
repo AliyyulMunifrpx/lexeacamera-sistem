@@ -16,8 +16,6 @@ export const createCameraValidation = Joi.object({
   shutter_count: Joi.string().trim().max(20).required(),
   capital: Joi.number().min(0).required(),
   strikethrough_price: Joi.number().min(0).optional(),
-  online_price: Joi.number().integer().min(0).optional(),
-  online_percentage: Joi.number().min(0).max(100).precision(2).optional(),
   marketplace: Joi.array()
     .items(
       Joi.object({
@@ -77,8 +75,6 @@ export const updateCameraValidation = Joi.object({
   marketplace: marketplaceSchema,
   capital: Joi.number().min(0).optional(),
   strikethrough_price: Joi.number().min(0).allow(null).optional(),
-  online_price: Joi.number().integer().min(0).allow(null),
-  online_percentage: Joi.number().min(0).max(100).precision(2).allow(null),
 }).or(
   "name",
   "price",
@@ -96,8 +92,6 @@ export const updateCameraValidation = Joi.object({
   "marketplace",
   "capital",
   "strikethrough_price",
-  "online_price",
-  "online_percentage",
 );
 export const deleteCameraValidation = Joi.object({
   id: Joi.string().uuid().required(),

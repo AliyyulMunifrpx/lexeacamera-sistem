@@ -516,6 +516,14 @@ export default function CameraDetailPage() {
               </p>
             </div>
           )}
+          {camera.final_credit_price != null && (
+            <div>
+              <p className="text-sm text-second/60">Harga kredit</p>
+              <p className="mt-2 text-xl font-bold tabular-nums text-second">
+                {formatPrice(camera.final_credit_price)}
+              </p>
+            </div>
+          )}
           {/* Ringkasan */}
           <div className="grid grid-cols-1 gap-4 border-y border-second/30 py-4 sm:grid-cols-3">
             <StatTile

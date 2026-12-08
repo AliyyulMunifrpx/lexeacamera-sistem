@@ -715,6 +715,23 @@ export default function CameraDetailPage() {
                 }
               />
               <FinanceRow
+                label="Persentase kredit"
+                value={
+                  camera.credit_percentage != null
+                    ? `${camera.credit_percentage.toLocaleString("id-ID")}%`
+                    : "—"
+                }
+                hint="Dihitung dari harga jual"
+              />
+              <FinanceRow
+                label="Harga kredit"
+                value={
+                  camera.final_credit_price != null
+                    ? formatPrice(camera.final_credit_price)
+                    : "—"
+                }
+              />
+              <FinanceRow
                 label="Profit per unit"
                 value={profit !== null ? formatPrice(profit) : "—"}
                 valueClassName={isLoss ? "text-second2" : "text-second3"}

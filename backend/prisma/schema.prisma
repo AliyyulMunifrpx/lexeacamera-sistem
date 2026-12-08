@@ -700,3 +700,10 @@ model SpecialDate {
   @@index([date])
   @@map("special_dates")
 }
+
+model StoreSetting {
+  id                Int      @id @default(1)
+  online_percentage Float    @default(0)
+  credit_percentage Float    @default(0)
+  updated_at        DateTime @updatedAt
+}

@@ -6,20 +6,22 @@ import {
   formatDate,
 } from "./invoice-formatters.js";
 
-/* Palet: merah tua #760a16 dan merah terang #d02f1c.
-   Abu-abu adalah hitam dengan opasitas, sama seperti text-second/60 di web. */
+/* Palet burgundy yang lebih terang. "Putih" di atas latar burgundy memakai
+   #d9d9d9 (abu muda), bukan putih murni. Kertas tetap putih supaya hemat tinta.
+   Abu-abu teks adalah hitam dengan opasitas. */
 const PDF_COLORS = {
-  dark: [118, 10, 22], // #760a16
-  accent: [208, 47, 28], // #d02f1c
-  text: [0, 0, 0],
-  muted: [102, 102, 102],
-  faint: [153, 153, 153],
-  line: [232, 226, 225],
+  dark: [143, 38, 56], // #8f2638 burgundy utama (lebih terang dari #760a16)
+  accent: [190, 70, 84], // #be4654 burgundy muda: gradient, garis, label
+  alert: [165, 38, 52], // #a52634 teks status "belum bayar" di atas #d9d9d9
+  text: [34, 28, 30],
+  muted: [105, 98, 100],
+  faint: [160, 154, 156],
+  line: [236, 228, 230],
   border: [217, 217, 217],
-  tint: [252, 241, 240], // latar panel (merah sangat muda)
-  zebra: [251, 246, 245], // baris selang-seling tabel
-  onDark: [255, 226, 222], // teks sekunder di atas latar merah tua
-  white: [255, 255, 255],
+  tint: [249, 238, 240], // latar panel (blush)
+  zebra: [251, 245, 246], // baris selang-seling tabel
+  onDark: [222, 190, 196], // teks sekunder di atas burgundy
+  white: [217, 217, 217], // #d9d9d9 : "putih" di atas burgundy
   green: [21, 128, 61],
 };
 
@@ -282,7 +284,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
           ? "DP DIBAYAR"
           : "DP BELUM DIBAYAR"
         : "BELUM DIBAYAR";
-  const statusColor = isPaid ? C.green : isDp && dpReceived ? C.dark : C.accent;
+  const statusColor = isPaid ? C.green : isDp && dpReceived ? C.dark : C.alert;
   const docTitle = isRefund
     ? "NOTA REFUND"
     : isDpBill
@@ -334,7 +336,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   // Kotak logo putih
   doc.setFillColor(...C.white);
-  doc.roundedRect(margin, logoY, logoSize, logoSize, 2.5, 2.5, "F");
+  doc.roundedRect(margin, logoY, logoSize, logoSize, 3, 3, "F");
 
   if (logo) {
     fitImage(logo, margin + 1.5, logoY + 1.5, logoSize - 3, logoSize - 3);
@@ -468,9 +470,9 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   // Kolom kanan: kotak tint dengan bar merah tua di kiri.
   doc.setFillColor(...C.tint);
-  doc.rect(rightColX, infoY, rightW, panelH, "F");
+  doc.roundedRect(rightColX, infoY, rightW, panelH, 1.5, 1.5, "F");
   doc.setFillColor(...C.dark);
-  doc.rect(rightColX, infoY, 1.4, panelH, "F");
+  doc.rect(rightColX, infoY + 1.5, 1.4, panelH - 3, "F");
 
   sectionLabel("DETAIL INVOICE", rightColX + 6, infoY + 5.5);
 
@@ -683,9 +685,18 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   const totalY = summaryTop + 3.5 + summaryRows.length * rowStep - 1;
   doc.setFillColor(...C.dark);
-  doc.rect(rightColX, totalY, contentRight - rightColX, totalBarH, "F");
+  doc.roundedRect(
+    rightColX,
+    totalY,
+    contentRight - rightColX,
+    totalBarH,
+    1.5,
+    1.5,
+    "F",
+  );
   doc.setFillColor(...C.accent);
-  doc.rect(rightColX, totalY, 3, totalBarH, "F");
+  doc.roundedRect(rightColX, totalY, 3, totalBarH, 1.5, 1.5, "F");
+  doc.rect(rightColX + 1.5, totalY, 1.5, totalBarH, "F");
 
   put(isRefund ? "Total dikembalikan" : "Grand Total", labelX, totalY + 6.6, {
     size: 9,
@@ -702,7 +713,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   /* ---------- Ucapan di bawah Grand Total ---------- */
 
   /* ---------- DP dan sisa pembayaran (di bawah Grand Total) ---------- */
-  const dpHighlightColor = dpReceived ? C.dark : C.accent;
+  const dpHighlightColor = dpReceived ? C.dark : C.alert;
 
   dpRows.forEach((row, index) => {
     const rowY = totalY + totalBarH + 5 + index * rowStep;

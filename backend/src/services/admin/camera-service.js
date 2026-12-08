@@ -7,7 +7,10 @@ import {
 } from "../../validation/admin/camera-validation.js";
 import { getCameraValidation } from "../../validation/owner/camera-validation.js";
 import { validate } from "../../validation/validation.js";
-import { getFinalOnlinePrice } from "../../utils/online-price.js";
+import {
+  getPricePercentages,
+  applyPercentage,
+} from "../../utils/online-price.js";
 const PER_PAGE = 20;
 
 // PENTING: pakai `select`, bukan `include`. `include` ikut mengembalikan semua
@@ -57,8 +60,6 @@ const DETAIL_SELECT = {
   promo: true,
   best_selling: true,
   created_at: true,
-  online_price: true,
-  online_percentage: true,
   category: true,
   images: {
     orderBy: [{ is_primary: "desc" }, { created_at: "asc" }, { id: "asc" }],
@@ -115,8 +116,13 @@ const getCamera = async (request) => {
   }
 
   // Nilai mentah tidak boleh sampai ke admin
-  const { online_price, online_percentage, ...rest } = camera;
-  return { ...rest, final_online_price: getFinalOnlinePrice(camera) };
+  const { online, credit } = await getPricePercentages();
+
+  return {
+    ...camera,
+    final_online_price: applyPercentage(camera.price, online),
+    final_credit_price: applyPercentage(camera.price, credit),
+  };
 };
 
 const updateCameraMarketplace = async (request) => {
