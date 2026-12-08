@@ -560,7 +560,7 @@ function OnlinePercentageModal({ onClose }) {
           <div className="mt-4 flex flex-col gap-4">
             <PercentageField
               id="online-percentage"
-              label="Persentase harga online"
+              label="Harga online"
               value={online}
               onChange={handleChange(setOnline, "online")}
               error={errors.online}
@@ -571,7 +571,7 @@ function OnlinePercentageModal({ onClose }) {
 
             <PercentageField
               id="credit-percentage"
-              label="Persentase harga kredit"
+              label="Harga kredit"
               value={credit}
               onChange={handleChange(setCredit, "credit")}
               error={errors.credit}

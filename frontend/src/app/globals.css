@@ -33,10 +33,10 @@
   --color-second4: var(--second4);
 
   /* Variabel Gradient */
- --grad-main: linear-gradient(
+--grad-main: linear-gradient(
   to top left,
-  #64152f 0%,
-  #8f2945 100%
+  #92264A 0%,
+  #BC4568 100%
 );
 }
 
