@@ -698,7 +698,7 @@ export default function CameraDetailPage() {
               <FinanceRow label="Harga jual" value={formatPrice(price)} />
 
               <FinanceRow
-                label="Persentase online"
+                label="Online %"
                 value={
                   camera.online_percentage != null
                     ? `${camera.online_percentage.toLocaleString("id-ID")}%`
@@ -707,7 +707,7 @@ export default function CameraDetailPage() {
                 hint="Dihitung dari harga jual"
               />
               <FinanceRow
-                label="Harga online akhir"
+                label="Harga online"
                 value={
                   camera.final_online_price != null
                     ? formatPrice(camera.final_online_price)
@@ -715,7 +715,7 @@ export default function CameraDetailPage() {
                 }
               />
               <FinanceRow
-                label="Persentase kredit"
+                label="Kredit %"
                 value={
                   camera.credit_percentage != null
                     ? `${camera.credit_percentage.toLocaleString("id-ID")}%`

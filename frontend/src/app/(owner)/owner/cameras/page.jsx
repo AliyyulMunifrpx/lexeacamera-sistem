@@ -488,7 +488,7 @@ function OnlinePercentageModal({ onClose }) {
         online_percentage: toPercent(online),
         credit_percentage: toPercent(credit),
       });
-      notify.success("Persentase harga berhasil disimpan.");
+      notify.success("Up harga berhasil disimpan.");
       onClose();
     } catch (saveError) {
       notify.error(normalizeApiError(saveError).message);
@@ -532,7 +532,7 @@ function OnlinePercentageModal({ onClose }) {
           id="online-percentage-title"
           className="mt-4 text-lg font-bold text-second"
         >
-          Persentase harga
+          Up harga
         </h2>
 
         <p className="mt-2 text-sm leading-relaxed text-second/60">
@@ -862,7 +862,7 @@ function MoreActionsMenu({
             setOpen(false);
           }}
         >
-          Persentase harga
+          Up harga
         </MenuItem>
 
         <div className="my-2 h-px bg-second/10" aria-hidden="true" />
