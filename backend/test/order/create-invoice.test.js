@@ -33,7 +33,7 @@ describe("post /invoices", () => {
 
     const data = result.body.data;
     expect(data.no_invoice).toMatch(INVOICE_NUMBER_PATTERN);
-    expect(data.no_invoice.startsWith(`WAV-${wibDate()}-`)).toBe(true);
+    expect(data.no_invoice.startsWith(`LX-${wibDate()}-`)).toBe(true);
     expect(data).toMatchObject({
       store_name: ctx.store.name,
       store_address: ctx.store.address,

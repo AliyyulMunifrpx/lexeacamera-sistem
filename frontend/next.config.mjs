@@ -10,6 +10,14 @@ const nextConfig = {
   images: {
     unoptimized: true,
     remotePatterns: [
+      // R2 (ganti dengan hostname dari R2_PUBLIC_URL di backend,
+      // misalnya cdn.domainmu.com atau pub-xxxx.r2.dev)
+      {
+        protocol: "https",
+        hostname: "cdn.domainmu.com",
+        pathname: "/**",
+      },
+      // Supabase: biarkan sampai semua gambar lama sudah dipindah ke R2
       {
         protocol: "https",
         hostname: "wdivgrgyywklfwhwsxug.supabase.co",
