@@ -31,8 +31,8 @@ const LOGO_MAX_SIDE = 400;
  * Memuat gambar (URL atau data URL) lalu mengubahnya ke PNG lewat canvas,
  * supaya format apa pun (webp, svg, dll) bisa dipakai jsPDF.
  * Mengembalikan null kalau gagal, jadi PDF tetap jadi tanpa logo.
- */
-async function loadPdfImage(src) {
+ */async function loadPdfImage(src) {
+  console.log("Logo PDF src:", src);
   if (!src) return null;
 
   let objectUrl = null;
@@ -41,8 +41,11 @@ async function loadPdfImage(src) {
     let url = src;
 
     if (!src.startsWith("data:")) {
-      const response = await fetch(src);
-      if (!response.ok) return null;
+      const response = await fetch(src, { mode: "cors", cache: "reload" });
+      if (!response.ok) {
+        console.error("Logo PDF gagal diambil:", response.status, src);
+        return null;
+      }
 
       objectUrl = URL.createObjectURL(await response.blob());
       url = objectUrl;
@@ -66,7 +69,8 @@ async function loadPdfImage(src) {
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
 
     return { data: canvas.toDataURL("image/png"), format: "PNG" };
-  } catch {
+  } catch (error) {
+    console.error("Logo PDF gagal dimuat:", error);
     return null;
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
