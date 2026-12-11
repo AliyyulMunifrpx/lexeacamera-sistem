@@ -41,9 +41,10 @@ const LOGO_MAX_SIDE = 400;
     let url = src;
 
     if (!src.startsWith("data:")) {
-      const response = await fetch(src, { mode: "cors", cache: "reload" });
+      const bust = `${src}${src.includes("?") ? "&" : "?"}pdf=${Date.now()}`;
+      const response = await fetch(bust, { mode: "cors", cache: "reload" });
       if (!response.ok) {
-        console.error("Logo PDF gagal diambil:", response.status, src);
+        console.error("Logo PDF gagal diambil:", response.status, bust);
         return null;
       }
 
