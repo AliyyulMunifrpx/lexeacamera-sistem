@@ -89,8 +89,8 @@ const INITIAL_FORM = {
 };
 
 const FIELD_ORDER = [
-  "customer_name",
   "customer_whatsapp",
+  "customer_name",
   "customer_address",
   "items",
   "discount",
@@ -102,6 +102,16 @@ const CUSTOMER_CHOICE = {
   NEW: "new",
 };
 
+// field di form -> key di data pelanggan
+const CUSTOMER_FIELDS = {
+  customer_name: "name",
+  customer_address: "address",
+  customer_instagram: "instagram",
+};
+
+const LOCKED_HINT =
+  "Dari data pelanggan. Pilih “Pakai data berbeda” untuk mengubah.";
+
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-second4/40";
 
@@ -110,15 +120,18 @@ const BTN_BASE =
 
 const labelClass = "mb-2 block text-sm font-semibold text-second";
 
-function inputClass(hasError) {
+function inputClass(hasError, isLocked = false) {
   return [
-    "w-full min-w-0 rounded-xl border bg-primary px-4 py-2 text-base text-second",
+    "w-full min-w-0 rounded-xl border px-4 py-2 text-base text-second",
+    isLocked ? "cursor-default bg-second4/5" : "bg-primary",
     "placeholder:text-second/35 transition-colors duration-150",
     "outline-none focus:ring-4",
     "disabled:cursor-not-allowed disabled:bg-second/5 disabled:text-second/50",
     hasError
       ? "border-second2 focus:border-second2 focus:ring-second2/15"
-      : "border-second/30 hover:border-second/30 focus:border-second4 focus:ring-second4/15",
+      : isLocked
+        ? "border-second4 focus:border-second4 focus:ring-second4/15"
+        : "border-second/30 hover:border-second/30 focus:border-second4 focus:ring-second4/15",
   ].join(" ");
 }
 
@@ -143,6 +156,10 @@ function discountPerUnit(strike, price) {
   const s = Number(strike);
   const p = Number(price);
   return Number.isFinite(s) && Number.isFinite(p) && s > p ? s - p : 0;
+}
+
+function customerValue(customer, field) {
+  return String(customer?.[CUSTOMER_FIELDS[field]] ?? "").trim();
 }
 
 function normalizeWhatsapp(input) {
@@ -527,17 +544,64 @@ export default function CreateInvoicePage() {
     }
   }, [isCameraError, cameraError]);
 
+  const latestFormRef = useRef(form);
+  const autofillRef = useRef(null); // { manual, filled }
+  const matchedKeyRef = useRef(null);
+
+  useEffect(() => {
+    latestFormRef.current = form;
+  }, [form]);
+
+  function fillFromCustomer(customer) {
+    // Simpan ketikan manual sebelum ditimpa data pelanggan.
+    const manual =
+      autofillRef.current?.manual ??
+      Object.fromEntries(
+        Object.keys(CUSTOMER_FIELDS).map((field) => [
+          field,
+          latestFormRef.current[field],
+        ]),
+      );
+    const filled = Object.fromEntries(
+      Object.keys(CUSTOMER_FIELDS).map((field) => [
+        field,
+        customerValue(customer, field) || manual[field],
+      ]),
+    );
+
+    autofillRef.current = { manual, filled };
+    setForm((current) => ({ ...current, ...filled }));
+    setErrors((previous) => ({
+      ...previous,
+      customer_name: undefined,
+      customer_address: undefined,
+    }));
+  }
+
+  function revertAutofill() {
+    const autofill = autofillRef.current;
+    if (!autofill) return;
+    autofillRef.current = null;
+
+    setForm((current) => {
+      const next = { ...current };
+      for (const field of Object.keys(CUSTOMER_FIELDS)) {
+        // Field yang sudah diedit user dibiarkan.
+        if (current[field] === autofill.filled[field]) {
+          next[field] = autofill.manual[field];
+        }
+      }
+      return next;
+    });
+  }
+
   // Lookup pelanggan dari nomor WA (debounce).
   useEffect(() => {
-    if (lookupTimerRef.current) {
-      clearTimeout(lookupTimerRef.current);
-      lookupTimerRef.current = null;
-    }
-
-    const raw = form.customer_whatsapp.trim();
-    const digits = raw.replace(/\D/g, "");
+    const digits = form.customer_whatsapp.replace(/\D/g, "");
 
     if (digits.length < 8) {
+      matchedKeyRef.current = null;
+      revertAutofill();
       setMatchedCustomer(null);
       setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
       setIsLookingUpCustomer(false);
@@ -547,38 +611,31 @@ export default function CreateInvoicePage() {
     setIsLookingUpCustomer(true);
 
     lookupTimerRef.current = setTimeout(() => {
-      const normalizedQuery = normalizeWhatsapp(digits);
+      const query = normalizeWhatsapp(digits);
       const found =
         customersList.find(
-          (customer) =>
-            normalizeWhatsapp(customer.whatsapp) === normalizedQuery,
+          (customer) => normalizeWhatsapp(customer.whatsapp) === query,
         ) ?? null;
 
       setMatchedCustomer(found);
       setIsLookingUpCustomer(false);
 
-      if (found) {
-        setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
-        setForm((current) => ({
-          ...current,
-          customer_instagram:
-            current.customer_instagram.trim() === ""
-              ? (found.instagram ?? "")
-              : current.customer_instagram,
-          customer_address:
-            current.customer_address.trim() === ""
-              ? (found.address ?? "")
-              : current.customer_address,
-        }));
+      if (!found) {
+        matchedKeyRef.current = null;
+        revertAutofill();
+        return;
       }
+
+      // Pelanggan yang sama: jangan timpa pilihan user.
+      const key = found.id ?? query;
+      if (matchedKeyRef.current === key) return;
+
+      matchedKeyRef.current = key;
+      setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
+      fillFromCustomer(found);
     }, CUSTOMER_LOOKUP_DEBOUNCE);
 
-    return () => {
-      if (lookupTimerRef.current) {
-        clearTimeout(lookupTimerRef.current);
-        lookupTimerRef.current = null;
-      }
-    };
+    return () => clearTimeout(lookupTimerRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.customer_whatsapp, customersList]);
   const cameras = Array.isArray(cameraResponse)
@@ -661,31 +718,25 @@ export default function CreateInvoicePage() {
   }
   function handleCustomerChoiceChange(nextChoice) {
     setCustomerChoice(nextChoice);
-
     if (!matchedCustomer) return;
 
     if (nextChoice === CUSTOMER_CHOICE.EXISTING) {
-      // Isi ulang IG & alamat dari data lama jika masih kosong.
-      setForm((current) => ({
-        ...current,
-        customer_instagram:
-          current.customer_instagram.trim() === ""
-            ? (matchedCustomer.instagram ?? "")
-            : current.customer_instagram,
-        customer_address:
-          current.customer_address.trim() === ""
-            ? (matchedCustomer.address ?? "")
-            : current.customer_address,
-      }));
+      fillFromCustomer(matchedCustomer);
     } else {
-      // "Pakai data berbeda": kosongkan IG & alamat supaya user isi sendiri.
-      setForm((current) => ({
-        ...current,
-        customer_instagram: "",
-        customer_address: "",
-      }));
+      revertAutofill();
     }
   }
+
+  // Terkunci hanya kalau datanya memang ada, supaya field kosong tetap bisa diisi.
+  function isLocked(field) {
+    const value = customerValue(matchedCustomer, field);
+    return (
+      customerChoice === CUSTOMER_CHOICE.EXISTING &&
+      value !== "" &&
+      form[field] === value
+    );
+  }
+
   function handleDiscountChange(event) {
     const { name, value } = event.target;
     const cursorPosition = event.target.selectionStart ?? value.length;
@@ -824,7 +875,7 @@ export default function CreateInvoicePage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isLookingUpCustomer) return;
 
     const found = validate();
     setErrors(found);
@@ -982,26 +1033,6 @@ export default function CreateInvoicePage() {
           >
             <FieldGrid>
               <FormField
-                label="Nama pelanggan"
-                htmlFor="customer_name"
-                required
-                error={errorOf("customer_name")}
-              >
-                <input
-                  id="customer_name"
-                  name="customer_name"
-                  autoComplete="off"
-                  value={form.customer_name}
-                  onChange={handleFormChange}
-                  className={inputClass(errorOf("customer_name"))}
-                  placeholder="Nama lengkap pelanggan…"
-                  maxLength={100}
-                  disabled={isSubmitting}
-                  {...fieldProps("customer_name")}
-                />
-              </FormField>
-
-              <FormField
                 label="WhatsApp pelanggan"
                 htmlFor="customer_whatsapp"
                 required
@@ -1085,8 +1116,8 @@ export default function CreateInvoicePage() {
                             Pakai data pelanggan ini
                           </span>
                           <span className="mt-2 block text-xs text-second/60">
-                            Instagram dan alamat diisi otomatis dari data
-                            pelanggan. Nama tetap bisa diedit.
+                            Nama, alamat, dan Instagram diisi otomatis lalu
+                            dikunci.
                           </span>
                         </span>
                       </label>
@@ -1114,8 +1145,8 @@ export default function CreateInvoicePage() {
                             Pakai data berbeda
                           </span>
                           <span className="mt-2 block text-xs text-second/60">
-                            Instagram dan alamat dikosongkan. Invoice tetap
-                            tertaut ke pelanggan lama.
+                            Isi sendiri nama, alamat, dan Instagram. Invoice
+                            tetap tertaut ke pelanggan lama.
                           </span>
                         </span>
                       </label>
@@ -1132,6 +1163,33 @@ export default function CreateInvoicePage() {
                     </p>
                   )}
               </FormField>
+
+              <FormField
+                label="Nama pelanggan"
+                htmlFor="customer_name"
+                required
+                error={errorOf("customer_name")}
+                description={isLocked("customer_name") ? LOCKED_HINT : undefined}
+              >
+                <input
+                  id="customer_name"
+                  name="customer_name"
+                  autoComplete="off"
+                  value={form.customer_name}
+                  onChange={handleFormChange}
+                  className={inputClass(
+                    errorOf("customer_name"),
+                    isLocked("customer_name"),
+                  )}
+                  readOnly={isLocked("customer_name")}
+                  placeholder="Nama lengkap pelanggan…"
+                  maxLength={100}
+                  disabled={isSubmitting}
+                  {...fieldProps("customer_name", {
+                    hasDescription: isLocked("customer_name"),
+                  })}
+                />
+              </FormField>
             </FieldGrid>
 
             <FormField
@@ -1139,22 +1197,35 @@ export default function CreateInvoicePage() {
               htmlFor="customer_address"
               required
               error={errorOf("customer_address")}
+              description={isLocked("customer_address") ? LOCKED_HINT : undefined}
             >
               <textarea
                 id="customer_address"
                 name="customer_address"
                 value={form.customer_address}
                 onChange={handleFormChange}
-                className={`${inputClass(errorOf("customer_address"))} resize-y`}
+                className={`${inputClass(
+                  errorOf("customer_address"),
+                  isLocked("customer_address"),
+                )} resize-y`}
+                readOnly={isLocked("customer_address")}
                 rows={3}
                 placeholder="Alamat lengkap pelanggan…"
                 maxLength={500}
                 disabled={isSubmitting}
-                {...fieldProps("customer_address")}
+                {...fieldProps("customer_address", {
+                  hasDescription: isLocked("customer_address"),
+                })}
               />
             </FormField>
 
-            <FormField label="Instagram pelanggan" htmlFor="customer_instagram">
+            <FormField
+              label="Instagram pelanggan"
+              htmlFor="customer_instagram"
+              description={
+                isLocked("customer_instagram") ? LOCKED_HINT : undefined
+              }
+            >
               <input
                 id="customer_instagram"
                 name="customer_instagram"
@@ -1162,7 +1233,13 @@ export default function CreateInvoicePage() {
                 spellCheck={false}
                 value={form.customer_instagram}
                 onChange={handleFormChange}
-                className={inputClass(false)}
+                className={inputClass(false, isLocked("customer_instagram"))}
+                readOnly={isLocked("customer_instagram")}
+                aria-describedby={
+                  isLocked("customer_instagram")
+                    ? "customer_instagram-desc"
+                    : undefined
+                }
                 placeholder="@username"
                 maxLength={100}
                 disabled={isSubmitting}
@@ -1664,7 +1741,7 @@ export default function CreateInvoicePage() {
           <div className="flex flex-col gap-2">
             <PrimaryButton
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLookingUpCustomer}
               aria-busy={isSubmitting}
               className={`${BTN_BASE} w-full bg-grad text-primary shadow-lg shadow-second4/25 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
             >
