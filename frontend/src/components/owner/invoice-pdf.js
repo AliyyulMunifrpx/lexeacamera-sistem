@@ -6,22 +6,21 @@ import {
   formatDate,
 } from "./invoice-formatters.js";
 
-/* Palet burgundy yang lebih terang. "Putih" di atas latar burgundy memakai
-   #d9d9d9 (abu muda), bukan putih murni. Kertas tetap putih supaya hemat tinta.
-   Abu-abu teks adalah hitam dengan opasitas. */
+/* Palet navy + abu taupe. "Putih" di atas latar gelap memakai #f2f1f1. */
 const PDF_COLORS = {
-  dark: [143, 38, 56], // #8f2638 burgundy utama (lebih terang dari #760a16)
-  accent: [190, 70, 84], // #be4654 burgundy muda: gradient, garis, label
-  alert: [165, 38, 52], // #a52634 teks status "belum bayar" di atas #d9d9d9
-  text: [34, 28, 30],
-  muted: [105, 98, 100],
-  faint: [160, 154, 156],
-  line: [236, 228, 230],
-  border: [217, 217, 217],
-  tint: [249, 238, 240], // latar panel (blush)
-  zebra: [251, 245, 246], // baris selang-seling tabel
-  onDark: [222, 190, 196], // teks sekunder di atas burgundy
-  white: [217, 217, 217], // #d9d9d9 : "putih" di atas burgundy
+  dark: [35, 42, 53], // #232a35 navy utama
+  accent: [120, 113, 111], // #78716f taupe: strip, aksen, bar Grand Total
+  block: [41, 41, 41], // #292929 blok aksen pada bar Grand Total
+  alert: [165, 38, 52], // #a52634 teks status "belum bayar"
+  text: [34, 34, 36],
+  muted: [102, 100, 101],
+  faint: [158, 156, 157],
+  line: [230, 228, 229],
+  border: [214, 212, 213],
+  tint: [230, 228, 229], // #e6e4e5 panel detail invoice
+  zebra: [244, 243, 243], // baris selang-seling tabel
+  onDark: [192, 194, 200], // teks sekunder di atas navy
+  white: [242, 241, 241],
   green: [21, 128, 61],
 };
 
@@ -146,11 +145,13 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   const C = PDF_COLORS;
   const pageWidth = 210;
   const pageHeight = 297;
-  const margin = 14;
+  const margin = 12;
   const contentRight = pageWidth - margin;
   const contentWidth = contentRight - margin;
-  const rightColX = 106;
-  const topStart = 12;
+  const rightColX = 105;
+  const totalColX = 93; // Grand Total dan ringkasan lebih lebar dari panel
+  const stripH = 6; // strip taupe di atas dan bawah header
+  const topStart = 14;
   const bottomLimit = pageHeight - 17;
   let y = 0;
 
@@ -184,20 +185,9 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
     return doc.splitTextToSize(String(text), maxWidth);
   }
 
-  /* Gradient horizontal: merah tua di kiri, merah terang di kanan. */
-  function gradientRect(x, yy, w, h) {
-    const steps = Math.max(2, Math.ceil(w / 0.8));
-    const stepW = w / steps;
-
-    for (let i = 0; i < steps; i += 1) {
-      const t = i / (steps - 1);
-      doc.setFillColor(
-        Math.round(C.dark[0] + (C.accent[0] - C.dark[0]) * t),
-        Math.round(C.dark[1] + (C.accent[1] - C.dark[1]) * t),
-        Math.round(C.dark[2] + (C.accent[2] - C.dark[2]) * t),
-      );
-      doc.rect(x + i * stepW, yy, stepW + 0.25, h, "F");
-    }
+  function fillRect(color, x, yy, w, h) {
+    doc.setFillColor(...color);
+    doc.rect(x, yy, w, h, "F");
   }
 
   function fitImage(image, x, yy, boxW, boxH) {
@@ -246,7 +236,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   function newPage() {
     doc.addPage();
-    gradientRect(0, 0, pageWidth, 2.5);
+    fillRect(C.accent, 0, 0, pageWidth, stripH);
     y = topStart;
   }
 
@@ -308,7 +298,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   /* ---------- Halaman 1: header band merah tua ---------- */
   const logoSize = 16;
-  const logoY = 9;
+  const logoY = stripH + 9;
   const storeX = margin + logoSize + 5;
 
   const storeNameLines = wrap(
@@ -325,7 +315,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
     hasValue(invoice.instagram_store) && invoice.instagram_store,
   ].filter(Boolean);
 
-  const nameBaseline = 15;
+  const nameBaseline = stripH + 15;
   const addrBaseline = nameBaseline + (storeNameLines.length - 1) * 5 + 4.4;
   const contactBaseline =
     storeAddrLines.length > 0
@@ -333,13 +323,14 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
       : addrBaseline;
   const storeBottom = storeContacts.length > 0 ? contactBaseline : addrBaseline;
 
-  const bandH = Math.max(logoY + logoSize + 7, storeBottom + 6, 36);
+  // bandBottom = batas bawah area navy
+  const bandBottom = Math.max(logoY + logoSize + 9, storeBottom + 6, 41);
 
-  doc.setFillColor(...C.dark);
-  doc.rect(0, 0, pageWidth, bandH, "F");
-  gradientRect(0, bandH, pageWidth, 1.6);
+  fillRect(C.accent, 0, 0, pageWidth, stripH);
+  fillRect(C.dark, 0, stripH, pageWidth, bandBottom - stripH);
+  fillRect(C.accent, 0, bandBottom, pageWidth, stripH);
 
-  // Kotak logo putih
+  // Kotak logo terang
   doc.setFillColor(...C.white);
   doc.roundedRect(margin, logoY, logoSize, logoSize, 3, 3, "F");
 
@@ -376,25 +367,25 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
     });
   }
 
-  put(docTitle, contentRight, 19, {
+  put(docTitle, contentRight, stripH + 15, {
     size: docTitle === "INVOICE" ? 24 : 17,
     bold: true,
     color: C.white,
     align: "right",
   });
-  put(`#${displayValue(invoice.no_invoice)}`, contentRight, 25, {
+  put(`#${displayValue(invoice.no_invoice)}`, contentRight, stripH + 21, {
     size: 8,
     color: C.onDark,
     align: "right",
   });
-  pill(statusLabel, contentRight, 28, {
+  pill(statusLabel, contentRight, stripH + 24, {
     color: statusColor,
     tint: C.white,
     align: "right",
   });
 
   /* ---------- Tagihan kepada + detail invoice ---------- */
-  const infoY = bandH + 1.6 + 8;
+  const infoY = bandBottom + stripH + 5;
   const colGap = 8;
   const leftW = rightColX - margin - colGap;
   const rightW = contentRight - rightColX;
@@ -441,7 +432,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
     2;
   const rowGap = 5;
   const rightContentH = 11 + detailRows.length * rowGap + 1;
-  const panelH = Math.max(leftContentH, rightContentH, 22);
+  const panelH = Math.max(leftContentH, rightContentH, 40);
 
   // Kolom kiri: tanpa kotak, hanya garis aksen di atas label.
   doc.setFillColor(...C.accent);
@@ -475,9 +466,8 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
   // Kolom kanan: kotak tint dengan bar merah tua di kiri.
   doc.setFillColor(...C.tint);
-  doc.roundedRect(rightColX, infoY, rightW, panelH, 1.5, 1.5, "F");
-  doc.setFillColor(...C.dark);
-  doc.rect(rightColX, infoY + 1.5, 1.4, panelH - 3, "F");
+  doc.rect(rightColX, infoY, rightW, panelH, "F");
+  fillRect(C.dark, rightColX, infoY, 2, panelH);
 
   sectionLabel("DETAIL INVOICE", rightColX + 6, infoY + 5.5);
 
@@ -499,19 +489,20 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   const colPrice = 140;
   const colQty = 160;
   const colTotal = contentRight - 4;
-  const tableHeaderH = 7.5;
+  const tableHeaderH = 12;
+  const itemX = margin + 12; // sejajar setelah blok aksen 8mm
 
   function drawTableHeader(yy) {
     doc.setFillColor(...C.dark);
     doc.rect(margin, yy, contentWidth, tableHeaderH, "F");
     doc.setFillColor(...C.accent);
-    doc.rect(margin, yy, 1.4, tableHeaderH, "F");
+    doc.rect(margin, yy, 8, tableHeaderH, "F");
 
     const opt = { size: 7.5, bold: true, color: C.white };
-    put("ITEM", margin + 5, yy + 5, opt);
-    put("HARGA", colPrice, yy + 5, { ...opt, align: "right" });
-    put("QTY", colQty, yy + 5, { ...opt, align: "right" });
-    put("TOTAL", colTotal, yy + 5, { ...opt, align: "right" });
+    put("ITEM", itemX, yy + 7.3, opt);
+    put("HARGA", colPrice, yy + 7.3, { ...opt, align: "right" });
+    put("QTY", colQty, yy + 7.3, { ...opt, align: "right" });
+    put("TOTAL", colTotal, yy + 7.3, { ...opt, align: "right" });
   }
 
   y = infoY + panelH + 6;
@@ -565,12 +556,12 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
     doc.setTextColor(...C.text);
-    doc.text(itemNameLines, margin + 5, baseY);
+    doc.text(itemNameLines, itemX, baseY);
 
     const afterName = baseY + (itemNameLines.length - 1) * 3.6;
 
     if (metaLines.length > 0) {
-      put(metaLine, margin + 5, afterName + 3.2, {
+      put(metaLine, itemX, afterName + 3.2, {
         size: 7,
         color: C.muted,
         maxWidth: 84,
@@ -603,7 +594,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
 
       put(
         `Diskon produk ${formatCurrency(perUnitDiscount)} / unit`,
-        margin + 5,
+        itemX,
         noteY,
         {
           size: 7,
@@ -669,7 +660,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   const dpBlockH = dpRows.length > 0 ? dpRows.length * 5.4 + 1 : 0;
 
   const rowStep = 5.4;
-  const totalBarH = 10;
+  const totalBarH = 12;
   // Tinggi kolom kanan: baris ringkasan + bar total + baris DP + ucapan.
   const summaryH =
     3.5 + summaryRows.length * rowStep - 1 + totalBarH + dpBlockH + 15;
@@ -678,37 +669,26 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   ensure(summaryH);
 
   const summaryTop = y;
-  const labelX = rightColX + 6;
+  const labelX = totalColX + 12;
   const valueX = contentRight - 4;
 
   summaryRows.forEach(([label, value], index) => {
     const rowY = summaryTop + 3.5 + index * rowStep;
-    put(label, rightColX, rowY, { size: 8, color: C.muted });
+    put(label, totalColX, rowY, { size: 8, color: C.muted });
     put(value, contentRight, rowY, { size: 8, bold: true, align: "right" });
-    hLine(rowY + 1.9, C.line, rightColX, contentRight);
+    hLine(rowY + 1.9, C.line, totalColX, contentRight);
   });
 
   const totalY = summaryTop + 3.5 + summaryRows.length * rowStep - 1;
-  doc.setFillColor(...C.dark);
-  doc.roundedRect(
-    rightColX,
-    totalY,
-    contentRight - rightColX,
-    totalBarH,
-    1.5,
-    1.5,
-    "F",
-  );
-  doc.setFillColor(...C.accent);
-  doc.roundedRect(rightColX, totalY, 3, totalBarH, 1.5, 1.5, "F");
-  doc.rect(rightColX + 1.5, totalY, 1.5, totalBarH, "F");
+  fillRect(C.accent, totalColX, totalY, contentRight - totalColX, totalBarH);
+  fillRect(C.block, totalColX, totalY, 8, totalBarH);
 
-  put(isRefund ? "Total dikembalikan" : "Grand Total", labelX, totalY + 6.6, {
+  put(isRefund ? "Total dikembalikan" : "Grand Total", labelX, totalY + 7.4, {
     size: 9,
     bold: true,
     color: C.white,
   });
-  put(formatCurrency(invoice.total_amount), valueX, totalY + 6.8, {
+  put(formatCurrency(invoice.total_amount), valueX, totalY + 7.6, {
     size: 11,
     bold: true,
     color: C.white,
@@ -723,7 +703,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   dpRows.forEach((row, index) => {
     const rowY = totalY + totalBarH + 5 + index * rowStep;
 
-    put(row.label, rightColX, rowY, {
+    put(row.label, totalColX, rowY, {
       size: 8,
       bold: row.highlight,
       color: row.highlight ? dpHighlightColor : C.muted,
@@ -734,7 +714,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
       color: row.highlight ? dpHighlightColor : C.text,
       align: "right",
     });
-    hLine(rowY + 1.9, C.line, rightColX, contentRight);
+    hLine(rowY + 1.9, C.line, totalColX, contentRight);
   });
 
   /* ---------- Ucapan di bawah Grand Total ---------- */
@@ -762,7 +742,7 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
   if (terms) {
     y = summaryTop;
 
-    let termRight = rightColX - 8;
+    let termRight = totalColX - 8;
 
     function termEnsure(height) {
       if (y + height > bottomLimit) {
@@ -870,9 +850,14 @@ export async function downloadInvoicePdf(invoice, { logoUrl = "" } = {}) {
       align: "right",
     });
 
-    // Strip bawah merah tua
-    doc.setFillColor(...C.dark);
-    doc.rect(0, pageHeight - 2.5, pageWidth, 2.5, "F");
+    // Bingkai navy di sisi kiri, kanan, dan bawah
+    const frameTop = page === 1 ? bandBottom + stripH : stripH;
+    const inset = 0.6;
+    doc.setDrawColor(...C.dark);
+    doc.setLineWidth(1.2);
+    doc.line(inset, frameTop, inset, pageHeight - inset);
+    doc.line(pageWidth - inset, frameTop, pageWidth - inset, pageHeight - inset);
+    doc.line(0, pageHeight - inset, pageWidth, pageHeight - inset);
   }
 
   const safeInvoiceNumber = String(invoice.no_invoice || invoice.id).replace(
