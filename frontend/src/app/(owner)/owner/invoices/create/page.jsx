@@ -507,13 +507,27 @@ export default function CreateInvoicePage() {
   const trimmedSearch = cameraSearch.trim();
 
   // ── Deteksi pelanggan via nomor WhatsApp ──
-  const { data: customersResponse } = useGetCustomers();
+  const whatsappDigits = form.customer_whatsapp.replace(/\D/g, "");
+  const whatsappLongEnough = whatsappDigits.length >= 8;
+  const [searchDigits, setSearchDigits] = useState("");
+  // Tanpa awalan 0/62 supaya cocok dengan format apa pun di database.
+  const customerSearch =
+    searchDigits.length >= 8 ? normalizeWhatsapp(searchDigits).slice(2) : "";
+  const {
+    data: customersResponse,
+    isPlaceholderData: isStaleCustomers,
+    isError: isCustomerError,
+  } = useGetCustomers(customerSearch ? { search: customerSearch } : {});
   const [matchedCustomer, setMatchedCustomer] = useState(null);
   const [customerChoice, setCustomerChoice] = useState(
     CUSTOMER_CHOICE.EXISTING,
   );
-  const [isLookingUpCustomer, setIsLookingUpCustomer] = useState(false);
-  const lookupTimerRef = useRef(null);
+  // Masih menunggu debounce atau hasil pencarian untuk nomor yang sekarang.
+  const isLookingUpCustomer =
+    whatsappLongEnough &&
+    (searchDigits !== whatsappDigits ||
+      isStaleCustomers ||
+      (!customersResponse && !isCustomerError));
 
   const customersList = useMemo(() => {
     if (Array.isArray(customersResponse)) return customersResponse;
@@ -595,49 +609,45 @@ export default function CreateInvoicePage() {
     });
   }
 
-  // Lookup pelanggan dari nomor WA (debounce).
+  // Tunda pencarian sampai user berhenti mengetik.
   useEffect(() => {
-    const digits = form.customer_whatsapp.replace(/\D/g, "");
+    const timer = setTimeout(
+      () => setSearchDigits(whatsappDigits),
+      CUSTOMER_LOOKUP_DEBOUNCE,
+    );
+    return () => clearTimeout(timer);
+  }, [whatsappDigits]);
 
-    if (digits.length < 8) {
+  // Cocokkan hasil pencarian dengan nomor yang diketik.
+  useEffect(() => {
+    if (whatsappLongEnough && isLookingUpCustomer) return;
+
+    const query = normalizeWhatsapp(whatsappDigits);
+    const found =
+      whatsappLongEnough && !isCustomerError
+        ? (customersList.find(
+            (customer) => normalizeWhatsapp(customer.whatsapp) === query,
+          ) ?? null)
+        : null;
+
+    setMatchedCustomer(found);
+
+    if (!found) {
       matchedKeyRef.current = null;
       revertAutofill();
-      setMatchedCustomer(null);
       setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
-      setIsLookingUpCustomer(false);
       return;
     }
 
-    setIsLookingUpCustomer(true);
+    // Pelanggan yang sama: jangan timpa pilihan user.
+    const key = found.id ?? query;
+    if (matchedKeyRef.current === key) return;
 
-    lookupTimerRef.current = setTimeout(() => {
-      const query = normalizeWhatsapp(digits);
-      const found =
-        customersList.find(
-          (customer) => normalizeWhatsapp(customer.whatsapp) === query,
-        ) ?? null;
-
-      setMatchedCustomer(found);
-      setIsLookingUpCustomer(false);
-
-      if (!found) {
-        matchedKeyRef.current = null;
-        revertAutofill();
-        return;
-      }
-
-      // Pelanggan yang sama: jangan timpa pilihan user.
-      const key = found.id ?? query;
-      if (matchedKeyRef.current === key) return;
-
-      matchedKeyRef.current = key;
-      setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
-      fillFromCustomer(found);
-    }, CUSTOMER_LOOKUP_DEBOUNCE);
-
-    return () => clearTimeout(lookupTimerRef.current);
+    matchedKeyRef.current = key;
+    setCustomerChoice(CUSTOMER_CHOICE.EXISTING);
+    fillFromCustomer(found);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.customer_whatsapp, customersList]);
+  }, [whatsappDigits, isLookingUpCustomer, isCustomerError, customersList]);
   const cameras = Array.isArray(cameraResponse)
     ? cameraResponse
     : Array.isArray(cameraResponse?.data)
@@ -981,8 +991,6 @@ export default function CreateInvoicePage() {
 
   const discountError = errorOf("discount");
 
-  const whatsappDigits = form.customer_whatsapp.replace(/\D/g, "");
-  const whatsappLongEnough = whatsappDigits.length >= 8;
   const nameDiffersFromMatch =
     matchedCustomer?.name &&
     form.customer_name.trim() &&
@@ -1156,10 +1164,20 @@ export default function CreateInvoicePage() {
 
                 {!isLookingUpCustomer &&
                   !matchedCustomer &&
+                  !isCustomerError &&
                   whatsappLongEnough && (
                     <p className="mt-2 text-xs text-second/60">
                       Nomor belum terdaftar. Pelanggan baru akan dibuat otomatis
                       saat invoice disimpan.
+                    </p>
+                  )}
+
+                {!isLookingUpCustomer &&
+                  isCustomerError &&
+                  whatsappLongEnough && (
+                    <p role="alert" className="mt-2 text-xs text-second2">
+                      Gagal mengecek nomor. Data pelanggan tidak bisa diisi
+                      otomatis.
                     </p>
                   )}
               </FormField>
