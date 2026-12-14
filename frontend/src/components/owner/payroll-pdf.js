@@ -6,19 +6,22 @@ import {
   formatDateTime,
 } from "./payroll-shared.jsx";
 
-/* Palet sama dengan PDF invoice: merah tua #760a16 dan merah terang #d02f1c. */
+/* Palet sama dengan PDF invoice: navy + abu. */
 const PDF_COLORS = {
-  dark: [118, 10, 22], // #760a16
-  accent: [208, 47, 28], // #d02f1c
-  text: [0, 0, 0],
-  muted: [102, 102, 102],
-  faint: [153, 153, 153],
-  line: [232, 226, 225],
+  dark: [34, 42, 53], // #222a35 navy
+  accent: [118, 113, 110], // #76716e abu: strip, garis, label
+  ink: [41, 41, 41], // #292929 aksen Total Gaji
+  alert: [165, 38, 52], // #a52634 status "belum cair"
+  text: [34, 28, 30],
+  muted: [105, 98, 100],
+  faint: [160, 154, 156],
+  line: [228, 226, 227],
   border: [217, 217, 217],
-  tint: [252, 241, 240],
-  zebra: [251, 246, 245],
-  onDark: [255, 226, 222],
-  white: [255, 255, 255],
+  tint: [230, 228, 229], // #e6e4e5 latar panel detail
+  zebra: [246, 245, 245],
+  onDark: [190, 195, 203],
+  white: [217, 217, 217], // "putih" di atas navy
+  pureWhite: [255, 255, 255], // teks di atas abu
   green: [21, 128, 61],
 };
 
@@ -234,22 +237,6 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
     return doc.splitTextToSize(String(text), maxWidth);
   }
 
-  /* Gradient horizontal: merah tua di kiri, merah terang di kanan. */
-  function gradientRect(x, yy, w, h) {
-    const steps = Math.max(2, Math.ceil(w / 0.8));
-    const stepW = w / steps;
-
-    for (let i = 0; i < steps; i += 1) {
-      const t = i / (steps - 1);
-      doc.setFillColor(
-        Math.round(C.dark[0] + (C.accent[0] - C.dark[0]) * t),
-        Math.round(C.dark[1] + (C.accent[1] - C.dark[1]) * t),
-        Math.round(C.dark[2] + (C.accent[2] - C.dark[2]) * t),
-      );
-      doc.rect(x + i * stepW, yy, stepW + 0.25, h, "F");
-    }
-  }
-
   function fitImage(image, x, yy, boxW, boxH) {
     const props = doc.getImageProperties(image.data);
     const ratio = Math.min(boxW / props.width, boxH / props.height);
@@ -303,7 +290,7 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
       doc.setFillColor(...C.accent);
       doc.roundedRect(x, top, size, size, 0.7, 0.7, "F");
 
-      doc.setDrawColor(...C.white);
+      doc.setDrawColor(...C.pureWhite);
       doc.setLineWidth(0.45);
       doc.line(x + 0.8, cy + 0.1, x + 1.5, cy + 0.9);
       doc.line(x + 1.5, cy + 0.9, x + 2.85, cy - 0.9);
@@ -316,7 +303,8 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
 
   function newPage() {
     doc.addPage();
-    gradientRect(0, 0, pageWidth, 2.5);
+    doc.setFillColor(...C.accent);
+    doc.rect(0, 0, pageWidth, 2.5, "F");
     y = topStart;
   }
 
@@ -329,13 +317,14 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
   const checkedCount = items.filter((item) => item.checked).length;
   const isPaid = slip.status === "PAID";
   const statusLabel = isPaid ? "SUDAH CAIR" : "BELUM CAIR";
-  const statusColor = isPaid ? C.green : C.accent;
+  const statusColor = isPaid ? C.green : C.alert;
   const employeeId = [
     slip.employee_display_id,
     slip.employee?.display_id,
     slip.display_id,
   ].find(hasValue);
-  /* ---------- Halaman 1: header band merah tua ---------- */
+
+  /* ---------- Halaman 1: header navy dengan strip abu ---------- */
   const logoSize = 16;
   const logoY = 9;
   const storeX = margin + logoSize + 5;
@@ -392,14 +381,17 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
   });
 
   const bandH = Math.max(logoY + logoSize + 7, storeBottom + 6, 36);
+  const stripH = 4;
 
   doc.setFillColor(...C.dark);
-  doc.rect(0, 0, pageWidth, bandH, "F");
-  gradientRect(0, bandH, pageWidth, 1.6);
+  doc.rect(0, 0, pageWidth, bandH + 1.6, "F");
+  doc.setFillColor(...C.accent);
+  doc.rect(0, 0, pageWidth, stripH, "F");
+  doc.rect(0, bandH + 1.6 - stripH, pageWidth, stripH, "F");
 
   // Kotak logo putih
   doc.setFillColor(...C.white);
-  doc.roundedRect(margin, logoY, logoSize, logoSize, 2.5, 2.5, "F");
+  doc.roundedRect(margin, logoY, logoSize, logoSize, 3, 3, "F");
 
   if (logo) {
     fitImage(logo, margin + 1.5, logoY + 1.5, logoSize - 3, logoSize - 3);
@@ -511,11 +503,11 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
     leftY += 3.6;
   });
 
-  // Kolom kanan: kotak tint dengan bar merah tua di kiri.
+  // Kolom kanan: kotak abu muda dengan bar navy di kiri.
   doc.setFillColor(...C.tint);
-  doc.rect(rightColX, infoY, rightW, panelH, "F");
+  doc.roundedRect(rightColX, infoY, rightW, panelH, 1.5, 1.5, "F");
   doc.setFillColor(...C.dark);
-  doc.rect(rightColX, infoY, 1.4, panelH, "F");
+  doc.rect(rightColX, infoY + 1.5, 1.4, panelH - 3, "F");
 
   sectionLabel("DETAIL SLIP", rightColX + 6, infoY + 5.5);
 
@@ -647,20 +639,29 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
   });
 
   const totalY = summaryTop + 3.5 + summaryRows.length * rowStep - 1;
-  doc.setFillColor(...C.dark);
-  doc.rect(rightColX, totalY, contentRight - rightColX, totalBarH, "F");
   doc.setFillColor(...C.accent);
-  doc.rect(rightColX, totalY, 3, totalBarH, "F");
+  doc.roundedRect(
+    rightColX,
+    totalY,
+    contentRight - rightColX,
+    totalBarH,
+    1.5,
+    1.5,
+    "F",
+  );
+  doc.setFillColor(...C.ink);
+  doc.roundedRect(rightColX, totalY, 3, totalBarH, 1.5, 1.5, "F");
+  doc.rect(rightColX + 1.5, totalY, 1.5, totalBarH, "F");
 
   put("Total Gaji", labelX, totalY + 6.6, {
     size: 9,
     bold: true,
-    color: C.white,
+    color: C.pureWhite,
   });
   put(formatCurrency(slip.total_amount), valueX, totalY + 6.8, {
     size: 11,
     bold: true,
-    color: C.white,
+    color: C.pureWhite,
     align: "right",
   });
 
@@ -777,7 +778,7 @@ export async function downloadPayrollPdf({ slip, store: rawStore, ownerName }) {
       align: "right",
     });
 
-    // Strip bawah merah tua
+    // Strip bawah navy
     doc.setFillColor(...C.dark);
     doc.rect(0, pageHeight - 2.5, pageWidth, 2.5, "F");
   }
