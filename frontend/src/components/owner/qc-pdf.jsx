@@ -10,23 +10,21 @@ import {
   formatRupiah,
 } from "./qc-shared.jsx";
 
-/* Gaya sama dengan PDF invoice: navy + abu taupe. */
+/* Palet sama dengan PDF invoice: navy + abu. */
 const PDF_COLORS = {
-  dark: [35, 42, 53], // #232a35 navy utama
-  accent: [120, 113, 111], // #78716f taupe: strip, aksen, bar Grand Total
-  block: [41, 41, 41], // #292929 blok aksen pada bar Grand Total
-  alert: [165, 38, 52], // #a52634 teks status "belum bayar"
-  text: [34, 34, 36],
-  muted: [102, 100, 101],
-  faint: [158, 156, 157],
-  line: [230, 228, 229],
-  border: [214, 212, 213],
-  tint: [230, 228, 229], // #e6e4e5 panel detail invoice
-  zebra: [244, 243, 243], // baris selang-seling tabel
-  onDark: [192, 194, 200], // teks sekunder di atas navy
-  white: [242, 241, 241],
+  dark: [34, 42, 53], // #222a35 navy
+  accent: [118, 113, 110], // #76716e abu: strip, garis, label
+  alert: [165, 38, 52], // #a52634 status & temuan
+  text: [34, 28, 30],
+  muted: [105, 98, 100],
+  faint: [160, 154, 156],
+  line: [228, 226, 227],
+  border: [217, 217, 217],
+  tint: [230, 228, 229], // #e6e4e5 latar panel
+  zebra: [246, 245, 245],
+  onDark: [190, 195, 203],
+  white: [217, 217, 217], // "putih" di atas navy
   green: [21, 128, 61],
-  red: [200, 30, 30],
 };
 
 const SECTION_FIELD = {
@@ -158,12 +156,11 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   const C = PDF_COLORS;
   const pageWidth = 210;
   const pageHeight = 297;
-  const margin = 12;
+  const margin = 14;
   const contentRight = pageWidth - margin;
   const contentWidth = contentRight - margin;
-  const rightColX = 105;
-  const stripH = 6; // strip taupe di atas dan bawah header
-  const topStart = 14;
+  const rightColX = 106;
+  const topStart = 12;
   const bottomLimit = pageHeight - 17;
   let y = 0;
 
@@ -216,6 +213,13 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
     doc.rect(x, yy, w, h, "F");
   }
 
+  /* Kotak abu muda rounded dengan bar navy di kiri (gaya panel invoice). */
+  function panel(x, yy, w, h) {
+    doc.setFillColor(...C.tint);
+    doc.roundedRect(x, yy, w, h, 1.5, 1.5, "F");
+    fillRect(C.dark, x, yy + 1.5, 1.4, h - 3);
+  }
+
   function fitImage(image, x, yy, boxW, boxH) {
     const props = doc.getImageProperties(image.data);
     const ratio = Math.min(boxW / props.width, boxH / props.height);
@@ -261,7 +265,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
 
   function newPage() {
     doc.addPage();
-    fillRect(C.accent, 0, 0, pageWidth, stripH);
+    fillRect(C.accent, 0, 0, pageWidth, 2.5);
     y = topStart;
   }
 
@@ -273,8 +277,8 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   function toneColor(tone) {
     return (
       {
-        red: C.red,
-        failure: C.red,
+        red: C.alert,
+        failure: C.alert,
         blue: C.green,
         success: C.green,
         violet: C.dark,
@@ -292,9 +296,9 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   ).toUpperCase();
   const statusColor = isDeal ? C.green : C.alert;
 
-  /* ---------- Halaman 1: header band ---------- */
+  /* ---------- Halaman 1: header navy dengan strip abu ---------- */
   const logoSize = 16;
-  const logoY = stripH + 9;
+  const logoY = 9;
   const storeX = margin + logoSize + 5;
 
   const storeNameLines = wrap(
@@ -337,7 +341,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
       .join("   |   "),
   ].filter(Boolean);
 
-  const nameBaseline = stripH + 15;
+  const nameBaseline = 15;
   let storeBottom = nameBaseline + (storeNameLines.length - 1) * 5;
   const infoBlocks = storeInfo.map((text) => {
     const lines = wrap(text, 7, false, 74);
@@ -347,16 +351,16 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
     return block;
   });
 
-  // bandBottom = batas bawah area navy
-  const bandBottom = Math.max(logoY + logoSize + 9, storeBottom + 6, 41);
+  const bandH = Math.max(logoY + logoSize + 7, storeBottom + 6, 36);
+  const stripH = 4;
 
+  fillRect(C.dark, 0, 0, pageWidth, bandH + 1.6);
   fillRect(C.accent, 0, 0, pageWidth, stripH);
-  fillRect(C.dark, 0, stripH, pageWidth, bandBottom - stripH);
-  fillRect(C.accent, 0, bandBottom, pageWidth, stripH);
+  fillRect(C.accent, 0, bandH + 1.6 - stripH, pageWidth, stripH);
 
   // Kotak logo terang
   doc.setFillColor(...C.white);
-  doc.roundedRect(margin, logoY, logoSize, logoSize, 2.5, 2.5, "F");
+  doc.roundedRect(margin, logoY, logoSize, logoSize, 3, 3, "F");
 
   if (logo) {
     fitImage(logo, margin + 1.5, logoY + 1.5, logoSize - 3, logoSize - 3);
@@ -384,25 +388,25 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
     });
   });
 
-  put("QUALITY CONTROL", contentRight, stripH + 15, {
+  put("QUALITY CONTROL", contentRight, 19, {
     size: 17,
     bold: true,
     color: C.white,
     align: "right",
   });
-  put(`Tanggal ${formatDate(qc.date)}`, contentRight, stripH + 21, {
+  put(`Tanggal ${formatDate(qc.date)}`, contentRight, 25, {
     size: 8,
     color: C.onDark,
     align: "right",
   });
-  pill(statusLabel, contentRight, stripH + 24, {
+  pill(statusLabel, contentRight, 28, {
     color: statusColor,
     tint: C.white,
     align: "right",
   });
 
   /* ---------- Produk + info unit ---------- */
-  const infoY = bandBottom + stripH + 5;
+  const infoY = bandH + 1.6 + 8;
   const colGap = 8;
   const leftW = rightColX - margin - colGap;
   const rightW = contentRight - rightColX;
@@ -431,8 +435,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   const panelH = Math.max(leftBottom - infoY, rightContentH, 22);
 
   // Kolom kiri: tanpa kotak, garis aksen di atas label.
-  doc.setFillColor(...C.accent);
-  doc.rect(margin, infoY, 10, 0.9, "F");
+  fillRect(C.accent, margin, infoY, 10, 0.9);
   sectionLabel("PRODUK", margin, infoY + 5.5);
 
   doc.setFont("helvetica", "bold");
@@ -449,10 +452,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
     ["MINOR", qc.minor_count],
   ].forEach(([label, value], index) => {
     const tx = margin + index * (tileW + 4);
-    doc.setFillColor(...C.tint);
-    doc.rect(tx, tilesY, tileW, tileH, "F");
-    doc.setFillColor(...C.dark);
-    doc.rect(tx, tilesY, 1.2, tileH, "F");
+    panel(tx, tilesY, tileW, tileH);
     put(label, tx + 5, tilesY + 5, { size: 6.5, bold: true, color: C.muted });
     put(String(value ?? 0), tx + 5, tilesY + 12, {
       size: 14,
@@ -461,12 +461,8 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
     });
   });
 
-  // Kolom kanan: kotak tint dengan bar tua di kiri.
-  doc.setFillColor(...C.tint);
-  doc.rect(rightColX, infoY, rightW, panelH, "F");
-  doc.setFillColor(...C.dark);
-  doc.rect(rightColX, infoY, 2, panelH, "F");
-
+  // Kolom kanan: panel info unit.
+  panel(rightColX, infoY, rightW, panelH);
   sectionLabel("INFO UNIT", rightColX + 6, infoY + 5.5);
 
   detailRows.forEach(([label, value], index) => {
@@ -485,12 +481,11 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   y = infoY + panelH + 8;
 
   /* ---------- Helper bagian + tabel ---------- */
-  const tableHeaderH = 9;
-  const itemX = margin + 12; // sejajar setelah blok aksen 8mm
+  const tableHeaderH = 7.5;
+  const itemX = margin + 5;
 
   function sectionHeading(label, countLabel) {
-    doc.setFillColor(...C.accent);
-    doc.rect(margin, y, 10, 0.9, "F");
+    fillRect(C.accent, margin, y, 10, 0.9);
     put(label.toUpperCase(), margin, y + 5.5, {
       size: 8.5,
       bold: true,
@@ -508,21 +503,19 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
    * rows: [{ name, note?, value?: { text, color } }]
    */
   function renderTable({ numbered = false, nameHeader, valueHeader, rows }) {
-    const colName = numbered ? itemX + 9 : itemX;
+    const colName = numbered ? itemX + 8 : itemX;
     const valueX = contentRight - 4;
     const nameWidth = valueHeader ? 105 : contentWidth - 28;
 
     function drawHeader(yy) {
-      doc.setFillColor(...C.dark);
-      doc.rect(margin, yy, contentWidth, tableHeaderH, "F");
-      doc.setFillColor(...C.accent);
-      doc.rect(margin, yy, 8, tableHeaderH, "F");
+      fillRect(C.dark, margin, yy, contentWidth, tableHeaderH);
+      fillRect(C.accent, margin, yy, 1.4, tableHeaderH);
 
       const opt = { size: 7.5, bold: true, color: C.white };
-      if (numbered) put("NO", itemX, yy + 5.8, opt);
-      put(nameHeader, colName, yy + 5.8, opt);
+      if (numbered) put("NO", itemX, yy + 5, opt);
+      put(nameHeader, colName, yy + 5, opt);
       if (valueHeader) {
-        put(valueHeader, valueX, yy + 5.8, { ...opt, align: "right" });
+        put(valueHeader, valueX, yy + 5, { ...opt, align: "right" });
       }
     }
 
@@ -549,8 +542,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
 
       // Baris selang-seling
       if (index % 2 === 1) {
-        doc.setFillColor(...C.zebra);
-        doc.rect(margin, y, contentWidth, rowH, "F");
+        fillRect(C.zebra, margin, y, contentWidth, rowH);
       }
 
       const baseY = y + 4.6;
@@ -595,7 +587,7 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
   function entryValue(section, entry) {
     if (section === "PHYSICAL") {
       return entry.checked
-        ? { text: "Minor", color: C.red }
+        ? { text: "Minor", color: C.alert }
         : { text: "Tidak ada", color: C.muted };
     }
 
@@ -677,14 +669,8 @@ export async function downloadQcPdf({ qc, store: rawStore }) {
       align: "right",
     });
 
-    // Bingkai navy di sisi kiri, kanan, dan bawah
-    const frameTop = page === 1 ? bandBottom + stripH : stripH;
-    const inset = 0.6;
-    doc.setDrawColor(...C.dark);
-    doc.setLineWidth(1.2);
-    doc.line(inset, frameTop, inset, pageHeight - inset);
-    doc.line(pageWidth - inset, frameTop, pageWidth - inset, pageHeight - inset);
-    doc.line(0, pageHeight - inset, pageWidth, pageHeight - inset);
+    // Strip bawah navy
+    fillRect(C.dark, 0, pageHeight - 2.5, pageWidth, 2.5);
   }
 
   doc.save(buildFileName(qc));
