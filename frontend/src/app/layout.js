@@ -22,11 +22,12 @@ const FALLBACK_NAME = "lexeaCamera";
 const LOCAL = {
   city: "Semarang",
   region: "Jawa Tengah",
-  street: "Jl. Contoh No. 1", // alamat jalan lengkap
-  postalCode: "50000",
-  phone: "+62-800-0000-0000", // format internasional
-  latitude: -6.9932,
-  longitude: 110.4203,
+  street: "Jl. Jolotundo No.16, RT.05/RW.02, Sambirejo, Kec. Gayamsari, Kota Semarang, Jawa Tengah 50166", // alamat jalan lengkap
+  postalCode: "50166",
+  phone: "+082120700051", // format internasional
+  latitude: -6.985484294615967,
+  longitude: 110.44579366671095,
+  //-6.985484294615967, 110.44579366671095
   // Isi sesuai jam buka asli. Hapus kalau belum pasti.
   hours: [
     { days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], opens: "10:00", closes: "20:00" },
