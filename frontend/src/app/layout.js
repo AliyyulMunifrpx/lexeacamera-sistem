@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const SITE_URL =
   process.env.NEXT_PUBLIC_FRONTEND_URL ?? "https://www.lexeacamera.com";
-const FALLBACK_NAME = "WAV Camera";
+const FALLBACK_NAME = "lexeaCamera";
 
 // ISI SENDIRI. Ini yang dibaca Google untuk pencarian lokal.
 const LOCAL = {
@@ -80,6 +80,9 @@ export async function generateMetadata() {
       "kamera baru semarang",
     ],
     category: "shopping",
+    verification: {
+      google: "IA1bJcWts-4JglYFFi1WfQK6_keG3VFMnn9w8Wp9gzs",
+    },   
     icons: store?.logo_url
       ? { icon: store.logo_url, apple: store.logo_url }
       : undefined,
