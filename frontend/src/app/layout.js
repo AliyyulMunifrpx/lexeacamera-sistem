@@ -24,7 +24,7 @@ const LOCAL = {
   region: "Jawa Tengah",
   street: "Jl. Jolotundo No.16, RT.05/RW.02, Sambirejo, Kec. Gayamsari, Kota Semarang, Jawa Tengah 50166", // alamat jalan lengkap
   postalCode: "50166",
-  phone: "+082120700051", // format internasional
+  phone: "+6282120700051", // format internasional
   latitude: -6.985484294615967,
   longitude: 110.44579366671095,
   //-6.985484294615967, 110.44579366671095
